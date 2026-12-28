@@ -146,8 +146,8 @@ fun VideoPlayerScreen(
 
     fun loadMedia(resumePos: Long? = null) {
         val file = File(currentItem.path)
-        val autoSrt = File(file.parentFile, "${file.nameWithoutExtension}.srt")
-        val subUri = customSubtitleUri ?: if (autoSrt.exists()) Uri.fromFile(autoSrt) else null
+        val autoSrt = com.novafiles.ai.data.MediaMetaUtils.findBestSubtitleForPlayback(file)
+        val subUri = customSubtitleUri ?: autoSrt?.let { Uri.fromFile(it) }
         val builder = MediaItem.Builder().setUri(Uri.fromFile(file))
         if (subUri != null) {
             val sub = MediaItem.SubtitleConfiguration.Builder(subUri)

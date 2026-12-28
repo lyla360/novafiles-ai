@@ -13,9 +13,18 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CleaningServices
@@ -225,9 +234,22 @@ private fun NovaFilesMainScaffold(
     var organizePlan by remember { mutableStateOf<List<OrganizeBucket>?>(null) }
     var deleteTargets by remember { mutableStateOf<List<FileItem>>(emptyList()) }
     var infoTarget by remember { mutableStateOf<FileItem?>(null) }
+    var busyMessage by remember { mutableStateOf<String?>(null) }
 
     fun showMessage(msg: String) {
         scope.launch { snackbarHostState.showSnackbar(msg) }
+    }
+
+    fun runExclusive(initialLabel: String, block: suspend (update: (String) -> Unit) -> Unit) {
+        if (busyMessage != null) return // Single-flight lock prevents duplicate re-runs!
+        busyMessage = initialLabel
+        scope.launch {
+            try {
+                block { msg -> busyMessage = msg }
+            } finally {
+                busyMessage = null
+            }
+        }
     }
 
     suspend fun refreshDashboard() {
@@ -562,15 +584,23 @@ private fun NovaFilesMainScaffold(
                             showMessage("${list.size} → ${s.pasteHere}")
                         },
                         onPasteHere = {
-                            scope.launch {
-                                clipboardPaths.forEach { p ->
-                                    if (clipboardIsMove) fileRepo.moveTo(p, currentDir)
-                                    else fileRepo.copyTo(p, currentDir)
-                                }
+                            if (clipboardPaths.isNotEmpty()) {
+                                val toProcess = clipboardPaths.toList()
+                                val isMove = clipboardIsMove
+                                val dest = currentDir
                                 clipboardPaths = emptyList()
-                                refreshFiles()
-                                refreshDashboard()
-                                showMessage("Done")
+                                runExclusive(if (isMove) "Moving ${toProcess.size}…" else "Copying ${toProcess.size}…") { update ->
+                                    var ok = 0
+                                    var fail = 0
+                                    toProcess.forEachIndexed { idx, p ->
+                                        update("[${idx + 1}/${toProcess.size}] ${File(p).name}")
+                                        val res = if (isMove) fileRepo.moveTo(p, dest) else fileRepo.copyTo(p, dest)
+                                        if (res.isSuccess) ok++ else fail++
+                                    }
+                                    refreshFiles()
+                                    refreshDashboard()
+                                    showMessage(if (fail > 0) "Done: $ok ok, $fail failed" else "Done ($ok)")
+                                }
                             }
                         },
                         onCancelClipboard = { clipboardPaths = emptyList() },
@@ -655,18 +685,49 @@ private fun NovaFilesMainScaffold(
 
     organizePlan?.let { buckets ->
         SmartOrganizeDialog(
-            buckets = buckets,
+            rootDirPath = currentDir,
+            quickBuckets = buckets,
+            prefs = prefs,
+            apiKey = keyStore.getKey(prefs.aiProvider),
             s = s,
             onDismiss = { organizePlan = null },
-            onApply = { chosen ->
+            onApplyQuick = { chosen ->
                 organizePlan = null
-                scope.launch {
-                    val moved = SmartOrganizer.applyPlan(currentDir, chosen, fileRepo)
+                runExclusive(s.aiOrganize) { update ->
+                    val moved = SmartOrganizer.applyPlan(currentDir, chosen, fileRepo) { msg -> update(msg) }
                     refreshFiles()
                     refreshDashboard()
                     showMessage("${s.applyCount}: $moved ${s.itemsCount}")
                 }
+            },
+            onApplySmart = { plan, includeDups, chosenMoves ->
+                organizePlan = null
+                runExclusive(s.aiOrganize) { update ->
+                    val res = SmartOrganizer.executeSmartLibraryPlan(plan, includeDups, chosenMoves, fileRepo) { msg -> update(msg) }
+                    refreshFiles()
+                    refreshDashboard()
+                    showMessage(
+                        "Moved ${res.movedCount} • SRT ${res.pairedSrtCount} • Dedup ${res.dedupCount} (${FileUtils.formatBytes(res.freedBytes)}) • Empty ${res.emptyDirsRemoved}"
+                    )
+                }
             }
+        )
+    }
+
+    busyMessage?.let { statusText ->
+        AlertDialog(
+            onDismissRequest = { /* Lock interaction until atomic file operation completes */ },
+            title = { Text(if (s.isRtl) "جاري التنفيذ بأمان…" else "Working safely…") },
+            text = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
+                    Text(statusText)
+                }
+            },
+            confirmButton = {}
         )
     }
 

@@ -26,4 +26,18 @@ object AiPrompts {
             AiChatMessage("user", "Suggest cleaner, descriptive filenames for:\n$listBlock\n$langHint")
         )
     }
+
+    fun smartOrganizeMessages(rootName: String, videoLines: List<String>, language: AppLanguage): List<AiChatMessage> {
+        val sys = "You organize video/series folders cleanly while preserving pairing with .srt subtitles. " +
+            "Return ONLY a valid JSON array with no markdown fences. " +
+            "Schema: [{\"original\":\"exact relative path from list\",\"folder\":\"Series Name or '.'\",\"newName\":\"Series Name - م01 ج01.mp4\"}]. " +
+            "Rules: keep series episodes under the same clean folder name; use consistent numbering (مXX جXX in Arabic or SXXEXX otherwise); " +
+            "never put videos into generic 'Videos' or 'Documents' folders; keep standalone movies in a single standalone folder; always preserve the file extension."
+        val langHint = "Target naming language: ${language.englishName()}."
+        val list = videoLines.joinToString("\n") { "- $it" }
+        return listOf(
+            AiChatMessage("system", sys),
+            AiChatMessage("user", "Organize folder '$rootName':\n$list\n$langHint")
+        )
+    }
 }
