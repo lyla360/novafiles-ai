@@ -21,8 +21,10 @@ object MediaMetaUtils {
     private val videoExtensions = setOf("mp4", "mkv", "avi", "mov", "webm", "m4v", "3gp", "ts")
     private val langSuffixRegex = Regex("\\.([a-z]{2,3}(?:-[a-zA-Z]{2})?)$")
 
-    fun isVideoFile(file: File): Boolean = file.isFile && file.extension.lowercase(Locale.ROOT) in videoExtensions
-    fun isSubtitleFile(file: File): Boolean = file.isFile && file.extension.lowercase(Locale.ROOT) in subtitleExtensions
+    fun isVideoExtension(ext: String): Boolean = ext.lowercase(Locale.ROOT) in videoExtensions
+    fun isSubtitleExtension(ext: String): Boolean = ext.lowercase(Locale.ROOT) in subtitleExtensions
+    fun isVideoFile(file: File): Boolean = file.isFile && isVideoExtension(file.extension)
+    fun isSubtitleFile(file: File): Boolean = file.isFile && isSubtitleExtension(file.extension)
 
     /**
      * Extracts the language suffix (e.g. ".ar", ".en") and clean base name from a subtitle filename.

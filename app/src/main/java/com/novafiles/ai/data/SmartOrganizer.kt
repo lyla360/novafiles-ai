@@ -72,13 +72,13 @@ object SmartOrganizer {
     fun buildPlan(items: List<FileItem>): List<OrganizeBucket> {
         val loose = items.filter { !it.isDirectory && !it.name.startsWith(".") }
         val videoBases = loose
-            .filter { MediaMetaUtils.isVideoFile(it.file) }
+            .filter { MediaMetaUtils.isVideoExtension(it.extension) }
             .map { it.file.nameWithoutExtension.lowercase(Locale.ROOT) }
             .toSet()
 
         val grouped = linkedMapOf<FileCategory, MutableList<FileItem>>()
         for (item in loose) {
-            val isSidecar = MediaMetaUtils.isSubtitleFile(item.file) &&
+            val isSidecar = MediaMetaUtils.isSubtitleExtension(item.extension) &&
                 MediaMetaUtils.splitSubtitleSuffix(item.name).first.lowercase(Locale.ROOT) in videoBases
             val targetCat = if (isSidecar) FileCategory.VIDEOS else item.category
             if (targetCat == FileCategory.ALL) continue
