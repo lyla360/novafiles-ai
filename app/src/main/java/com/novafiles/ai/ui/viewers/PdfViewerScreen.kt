@@ -46,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,8 +66,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.novafiles.ai.ai.OcrEngine
 import com.novafiles.ai.data.FileItem
@@ -255,19 +258,21 @@ fun PdfViewerScreen(
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 if (pageCount > 1) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { if (pageIndex > 0) pageIndex-- }, enabled = pageIndex > 0) {
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color.White)
-                        }
-                        Slider(
-                            value = pageIndex.toFloat(),
-                            onValueChange = { pageIndex = it.toInt().coerceIn(0, pageCount - 1) },
-                            valueRange = 0f..(pageCount - 1).toFloat(),
-                            colors = SliderDefaults.colors(thumbColor = NovaCyan, activeTrackColor = NovaCyan),
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(onClick = { if (pageIndex < pageCount - 1) pageIndex++ }, enabled = pageIndex < pageCount - 1) {
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, null, tint = Color.White)
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { if (pageIndex > 0) pageIndex-- }, enabled = pageIndex > 0) {
+                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, null, tint = Color.White)
+                            }
+                            Slider(
+                                value = pageIndex.toFloat(),
+                                onValueChange = { pageIndex = it.toInt().coerceIn(0, pageCount - 1) },
+                                valueRange = 0f..(pageCount - 1).toFloat(),
+                                colors = SliderDefaults.colors(thumbColor = NovaCyan, activeTrackColor = NovaCyan),
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = { if (pageIndex < pageCount - 1) pageIndex++ }, enabled = pageIndex < pageCount - 1) {
+                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color.White)
+                            }
                         }
                     }
                 }

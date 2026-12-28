@@ -28,6 +28,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,8 +42,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -133,39 +136,43 @@ fun AudioPlayerSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(14.dp))
-            Slider(
-                value = (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f),
-                onValueChange = { player.seekTo((it * dur).toLong()) },
-                colors = SliderDefaults.colors(thumbColor = NovaCyan, activeTrackColor = NovaCyan)
-            )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(fmtTime(pos), style = MaterialTheme.typography.bodySmall)
-                Text(fmtTime(dur), style = MaterialTheme.typography.bodySmall)
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = { if (index > 0) index-- }, enabled = index > 0) {
-                    Icon(Icons.Rounded.SkipPrevious, null, modifier = Modifier.size(34.dp))
-                }
-                IconButton(
-                    onClick = { if (player.isPlaying) player.pause() else player.play() },
-                    modifier = Modifier
-                        .size(62.dp)
-                        .clip(CircleShape)
-                        .background(NovaCyan)
-                ) {
-                    Icon(
-                        if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        null,
-                        tint = Color(0xFF042F3B),
-                        modifier = Modifier.size(34.dp)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Slider(
+                        value = (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f),
+                        onValueChange = { player.seekTo((it * dur).toLong()) },
+                        colors = SliderDefaults.colors(thumbColor = NovaCyan, activeTrackColor = NovaCyan)
                     )
-                }
-                IconButton(onClick = { if (index < queue.lastIndex) index++ }, enabled = index < queue.lastIndex) {
-                    Icon(Icons.Rounded.SkipNext, null, modifier = Modifier.size(34.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(fmtTime(pos), style = MaterialTheme.typography.bodySmall)
+                        Text(fmtTime(dur), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { if (index > 0) index-- }, enabled = index > 0) {
+                            Icon(Icons.Rounded.SkipPrevious, null, modifier = Modifier.size(34.dp))
+                        }
+                        IconButton(
+                            onClick = { if (player.isPlaying) player.pause() else player.play() },
+                            modifier = Modifier
+                                .size(62.dp)
+                                .clip(CircleShape)
+                                .background(NovaCyan)
+                        ) {
+                            Icon(
+                                if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                null,
+                                tint = Color(0xFF042F3B),
+                                modifier = Modifier.size(34.dp)
+                            )
+                        }
+                        IconButton(onClick = { if (index < queue.lastIndex) index++ }, enabled = index < queue.lastIndex) {
+                            Icon(Icons.Rounded.SkipNext, null, modifier = Modifier.size(34.dp))
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(18.dp))

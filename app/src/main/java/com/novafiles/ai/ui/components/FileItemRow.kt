@@ -29,6 +29,8 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -48,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -55,18 +58,22 @@ import coil.request.videoFrameMillis
 import com.novafiles.ai.data.FileCategory
 import com.novafiles.ai.data.FileItem
 import com.novafiles.ai.data.FileUtils
+import com.novafiles.ai.i18n.UiStrings
 import com.novafiles.ai.ui.theme.LocalNovaExtras
+import com.novafiles.ai.ui.theme.NovaAmber
 import com.novafiles.ai.ui.theme.NovaCyan
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FileItemRow(
     item: FileItem,
-    isArabic: Boolean,
+    s: UiStrings,
+    isFavorite: Boolean,
     isSelected: Boolean,
     selectionMode: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onRename: () -> Unit,
     onAiRename: () -> Unit,
     onDelete: () -> Unit,
@@ -76,11 +83,12 @@ fun FileItemRow(
     onArchiveAction: () -> Unit
 ) {
     val extras = LocalNovaExtras.current
+    val accent = MaterialTheme.colorScheme.primary
     var menuOpen by remember { mutableStateOf(false) }
 
     val shape = RoundedCornerShape(16.dp)
-    val bg = if (isSelected) NovaCyan.copy(alpha = 0.14f) else extras.glassSurface
-    val border = if (isSelected) NovaCyan else extras.cardBorder
+    val bg = if (isSelected) accent.copy(alpha = 0.14f) else extras.glassSurface
+    val border = if (isSelected) accent else extras.cardBorder
 
     Row(
         modifier = Modifier
@@ -95,17 +103,25 @@ fun FileItemRow(
         FileThumbnail(item = item, size = 46.dp)
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = item.name,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = item.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (isFavorite) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(Icons.Rounded.Star, null, tint = NovaAmber, modifier = Modifier.size(14.dp))
+                }
+            }
             Spacer(Modifier.height(2.dp))
+            val dateLtr = "\u200E${FileUtils.formatDate(item.lastModified)}\u200E"
             val meta = if (item.isDirectory) {
-                "${item.childCount} ${if (isArabic) "عنصر" else "items"} • ${FileUtils.formatDate(item.lastModified)}"
+                "${item.childCount} ${s.itemsCount} • $dateLtr"
             } else {
-                "\u200E${FileUtils.formatBytes(item.size)}\u200E • ${FileUtils.formatDate(item.lastModified)}"
+                "\u200E${FileUtils.formatBytes(item.size)}\u200E • $dateLtr"
             }
             Text(
                 text = meta,
@@ -119,7 +135,7 @@ fun FileItemRow(
             Icon(
                 imageVector = Icons.Rounded.CheckCircle,
                 contentDescription = null,
-                tint = if (isSelected) NovaCyan else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                tint = if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
                 modifier = Modifier.size(24.dp)
             )
         } else {
@@ -130,8 +146,10 @@ fun FileItemRow(
                 FileActionMenu(
                     expanded = menuOpen,
                     item = item,
-                    isArabic = isArabic,
+                    s = s,
+                    isFavorite = isFavorite,
                     onDismiss = { menuOpen = false },
+                    onToggleFavorite = onToggleFavorite,
                     onRename = onRename,
                     onAiRename = onAiRename,
                     onDelete = onDelete,
@@ -149,10 +167,12 @@ fun FileItemRow(
 @Composable
 fun FileItemGridTile(
     item: FileItem,
-    isArabic: Boolean,
+    s: UiStrings,
+    isFavorite: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onRename: () -> Unit,
     onAiRename: () -> Unit,
     onDelete: () -> Unit,
@@ -162,10 +182,11 @@ fun FileItemGridTile(
     onArchiveAction: () -> Unit
 ) {
     val extras = LocalNovaExtras.current
+    val accent = MaterialTheme.colorScheme.primary
     var menuOpen by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(18.dp)
-    val bg = if (isSelected) NovaCyan.copy(alpha = 0.14f) else extras.glassSurface
-    val border = if (isSelected) NovaCyan else extras.cardBorder
+    val bg = if (isSelected) accent.copy(alpha = 0.14f) else extras.glassSurface
+    val border = if (isSelected) accent else extras.cardBorder
 
     Column(
         modifier = Modifier
@@ -212,11 +233,22 @@ fun FileItemGridTile(
             } else {
                 CategoryIconBox(category = item.category, isDirectory = item.isDirectory, size = 56.dp)
             }
+            if (isFavorite && !isSelected) {
+                Icon(
+                    Icons.Rounded.Star,
+                    contentDescription = null,
+                    tint = NovaAmber,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .size(18.dp)
+                )
+            }
             if (isSelected) {
                 Icon(
                     imageVector = Icons.Rounded.CheckCircle,
                     contentDescription = null,
-                    tint = NovaCyan,
+                    tint = accent,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp)
@@ -246,8 +278,10 @@ fun FileItemGridTile(
                 FileActionMenu(
                     expanded = menuOpen,
                     item = item,
-                    isArabic = isArabic,
+                    s = s,
+                    isFavorite = isFavorite,
                     onDismiss = { menuOpen = false },
+                    onToggleFavorite = onToggleFavorite,
                     onRename = onRename,
                     onAiRename = onAiRename,
                     onDelete = onDelete,
@@ -262,12 +296,13 @@ fun FileItemGridTile(
 }
 
 @Composable
-private fun FileThumbnail(item: FileItem, size: androidx.compose.ui.unit.Dp) {
+fun FileThumbnail(item: FileItem, size: Dp) {
     if (!item.isDirectory && (item.category == FileCategory.IMAGES || item.category == FileCategory.VIDEOS)) {
         val context = LocalContext.current
         val req = remember(item.path) {
             ImageRequest.Builder(context)
                 .data(item.file)
+                .size(160)
                 .crossfade(true)
                 .apply { if (item.category == FileCategory.VIDEOS) videoFrameMillis(1000) }
                 .build()
@@ -305,8 +340,10 @@ private fun FileThumbnail(item: FileItem, size: androidx.compose.ui.unit.Dp) {
 private fun FileActionMenu(
     expanded: Boolean,
     item: FileItem,
-    isArabic: Boolean,
+    s: UiStrings,
+    isFavorite: Boolean,
     onDismiss: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onRename: () -> Unit,
     onAiRename: () -> Unit,
     onDelete: () -> Unit,
@@ -316,48 +353,51 @@ private fun FileActionMenu(
     onArchiveAction: () -> Unit
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(
+            text = { Text(if (isFavorite) s.removeFavorite else s.addFavorite) },
+            leadingIcon = {
+                Icon(
+                    if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    null,
+                    tint = NovaAmber
+                )
+            },
+            onClick = { onDismiss(); onToggleFavorite() }
+        )
         if (!item.isDirectory) {
             DropdownMenuItem(
-                text = { Text(if (isArabic) "فتح بتطبيق آخر" else "Open with…") },
+                text = { Text(s.openWith) },
                 leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) },
                 onClick = { onDismiss(); onOpenExternal() }
             )
             DropdownMenuItem(
-                text = { Text(if (isArabic) "مشاركة" else "Share") },
+                text = { Text(s.share) },
                 leadingIcon = { Icon(Icons.Rounded.Share, null) },
                 onClick = { onDismiss(); onShare() }
             )
         }
         DropdownMenuItem(
-            text = { Text(if (isArabic) "إعادة التسمية" else "Rename") },
+            text = { Text(s.rename) },
             leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) },
             onClick = { onDismiss(); onRename() }
         )
         DropdownMenuItem(
-            text = { Text(if (isArabic) "تسمية ذكية AI" else "AI Smart Rename") },
+            text = { Text(s.aiRename) },
             leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, tint = NovaCyan) },
             onClick = { onDismiss(); onAiRename() }
         )
         DropdownMenuItem(
-            text = {
-                Text(
-                    if (item.extension == "zip") {
-                        if (isArabic) "فك الضغط هنا" else "Extract ZIP here"
-                    } else {
-                        if (isArabic) "ضغط إلى ZIP" else "Compress to ZIP"
-                    }
-                )
-            },
+            text = { Text(if (item.extension == "zip") "Unzip" else "ZIP") },
             leadingIcon = { Icon(if (item.extension == "zip") Icons.Rounded.Unarchive else Icons.Rounded.FolderZip, null) },
             onClick = { onDismiss(); onArchiveAction() }
         )
         DropdownMenuItem(
-            text = { Text(if (isArabic) "التفاصيل + SHA-256" else "Details + SHA-256") },
+            text = { Text(s.details) },
             leadingIcon = { Icon(Icons.Rounded.Info, null) },
             onClick = { onDismiss(); onInfo() }
         )
         DropdownMenuItem(
-            text = { Text(if (isArabic) "حذف" else "Delete", color = Color(0xFFF43F5E)) },
+            text = { Text(s.delete, color = Color(0xFFF43F5E)) },
             leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = Color(0xFFF43F5E)) },
             onClick = { onDismiss(); onDelete() }
         )

@@ -1,20 +1,20 @@
-# PLAN — NovaFiles AI v1.0.0
-1. Goal & Platform: Android-only native app (Kotlin + Jetpack Compose + Material 3 + Media3 + PdfRenderer + ML Kit OCR + Free Hybrid AI), built via GitHub Actions APK (`lyla360/novafiles-ai`).
-2. Allow-list of files:
-   - Root: `PLAN.md`, `.gitignore`, `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradle/wrapper/gradle-wrapper.properties`, `.github/workflows/build-apk.yml`
-   - App config: `app/build.gradle.kts`, `app/proguard-rules.pro`, `app/src/main/AndroidManifest.xml`, `app/src/main/res/xml/file_paths.xml`, `app/src/main/res/values/{strings,themes}.xml`, `app/src/main/res/drawable/ic_launcher_{foreground,background}.xml`, `app/src/main/res/mipmap-anydpi-v26/ic_launcher{,_round}.xml`
-   - Core/Data: `data/{FileModels,FileRepository,TrashManager,ArchiveManager,CleanerEngine,SettingsStore,SecureKeyStore}.kt`
-   - AI/OCR: `ai/{AiModels,AiClient,AiPrompts,OcrEngine}.kt`
-   - UI Theme & Components: `ui/theme/{Color,Theme}.kt`, `ui/components/{CommonComponents,FileItemRow,AiChatSheet,AiRenameDialog,MediaQueues}.kt`
-   - Screens: `ui/screens/{HomeScreen,FilesScreen,CleanerScreen,AiSettingsScreen,PermissionScreen}.kt`
-   - Viewers: `ui/viewers/{ImageViewerScreen,VideoPlayerScreen,PdfViewerScreen,TextViewerScreen,AudioPlayerSheet}.kt`
-   - Entry: `MainActivity.kt`, `NovaFilesApp.kt`, `app/src/main/res/drawable/...`
-   - Tests: `app/src/test/java/com/novafiles/ai/{AiParsingTest,FileUtilsTest}.kt`
-3. Tasks:
-   - [ ] Scaffold Gradle + GitHub Actions CI + Manifest/Resources
-   - [ ] Implement Data/File/Trash/ZIP/Cleaner engines
-   - [ ] Implement Free Hybrid AI (Pollinations/OpenRouter/Groq/Gemini/OpenCode) + ML Kit OCR
-   - [ ] Implement Theme + Home/Files/Cleaner/AI Settings/Permission screens
-   - [ ] Implement Image/Video/PDF/Text/Audio viewers
-   - [ ] Add JVM unit tests, push to GitHub, verify CI green, download APK to `/sdcard/Download/`
-4. Verification: GitHub Actions `testReleaseUnitTest` + `assembleRelease` green & APK saved.
+# PLAN — NovaFiles AI v1.1.0 (Option B — Comprehensive Upgrade)
+1. Fix 3 screenshot bugs: Home "Deep Clean" button contrast, Video/Audio/PDF LTR direction, RTL date isolation + Home thumbnails + balanced 4×2 grid + bottom padding.
+2. Add 7 languages (`SYSTEM`, `AR`, `EN`, `FR`, `ES`, `DE`, `TR`) via `i18n/AppStrings.kt`.
+3. Add 7 themes (`GLASS_DARK`, `OLED`, `LIGHT`, `DYNAMIC` Material You, `OCEAN`, `CYBER`, `FOREST`).
+4. Upgrade `VideoPlayerScreen`: auto-hide (4s), left brightness / right volume swipe HUD, screen lock, aspect ratio (Fit/Fill/Zoom), manual `.srt` picker, gradient scrims.
+5. Add **Favorites** (persisted in DataStore + star toggle + 8th Home card).
+6. Add **Smart Folder Organizer** (`SmartOrganizer.kt` + preview dialog).
+7. Add **Cleaner Pro** scans: WhatsApp/Telegram leftovers, Old Screenshots, APK installers.
+8. Bump `versionCode = 2`, `versionName = "1.1.0"`, add unit tests, push to GitHub, verify CI green, download APK.
+
+Allow-list:
+- `PLAN.md`, `app/build.gradle.kts`
+- `i18n/AppStrings.kt` (new)
+- `data/{FileModels,SettingsStore,CleanerEngine,SmartOrganizer}.kt`
+- `ui/theme/{Color,Theme}.kt`
+- `ui/components/{CommonComponents,FileItemRow,SmartOrganizeDialog}.kt`
+- `ui/screens/{HomeScreen,FilesScreen,CleanerScreen,AiSettingsScreen}.kt`
+- `ui/viewers/{VideoPlayerScreen,AudioPlayerSheet,PdfViewerScreen}.kt`
+- `MainActivity.kt`
+- `app/src/test/java/com/novafiles/ai/V110FeaturesTest.kt` (new)

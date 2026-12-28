@@ -1,5 +1,6 @@
 package com.novafiles.ai.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,11 +23,13 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,12 +51,12 @@ import com.novafiles.ai.data.FileItem
 import com.novafiles.ai.data.FileUtils
 import com.novafiles.ai.data.RamInfo
 import com.novafiles.ai.data.StorageInfo
-import com.novafiles.ai.ui.components.CategoryIconBox
+import com.novafiles.ai.i18n.UiStrings
 import com.novafiles.ai.ui.components.CircularMetricGauge
+import com.novafiles.ai.ui.components.FileThumbnail
 import com.novafiles.ai.ui.components.GlassCard
 import com.novafiles.ai.ui.components.categoryVisual
 import com.novafiles.ai.ui.theme.NovaAmber
-import com.novafiles.ai.ui.theme.NovaCyan
 import com.novafiles.ai.ui.theme.NovaEmerald
 import com.novafiles.ai.ui.theme.NovaIndigo
 import com.novafiles.ai.ui.theme.NovaPurple
@@ -62,13 +65,15 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
-    isArabic: Boolean,
+    s: UiStrings,
     storage: StorageInfo,
     ram: RamInfo,
     recentFiles: List<FileItem>,
     trashCount: Int,
+    favoriteCount: Int,
     onBoost: suspend () -> BoostResult,
     onOpenCategory: (FileCategory) -> Unit,
+    onOpenFavorites: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenCleaner: () -> Unit,
@@ -78,6 +83,8 @@ fun HomeScreen(
 ) {
     val scope = rememberCoroutineScope()
     var boosting by remember { mutableStateOf(false) }
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
 
     val quickCategories = listOf(
         FileCategory.IMAGES,
@@ -91,7 +98,7 @@ fun HomeScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 100.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Header
@@ -101,27 +108,30 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "NovaFiles AI",
                         style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = if (isArabic) "مدير وقارئ الملفات الذكي الشامل" else "All-in-One Smart File & Reader Suite",
+                        text = s.appSubtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(Modifier.width(8.dp))
                 Button(
                     onClick = onOpenAiChat,
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = NovaIndigo)
                 ) {
-                    Icon(Icons.Rounded.AutoAwesome, null, tint = NovaCyan, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.AutoAwesome, null, tint = primary, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (isArabic) "اسأل AI" else "Ask AI", color = Color.White)
+                    Text(s.askAi, color = Color.White)
                 }
             }
         }
@@ -136,17 +146,17 @@ fun HomeScreen(
                 ) {
                     CircularMetricGauge(
                         progress = storage.usedFraction,
-                        title = if (isArabic) "التخزين" else "Storage",
+                        title = s.storage,
                         valueText = "${(storage.usedFraction * 100).toInt()}%",
-                        subText = "\u200E${FileUtils.formatBytes(storage.freeBytes)}\u200E ${if (isArabic) "متاح" else "free"}",
-                        colors = listOf(NovaCyan, NovaIndigo, NovaPurple)
+                        subText = "\u200E${FileUtils.formatBytes(storage.freeBytes)}\u200E ${s.free}",
+                        colors = listOf(primary, NovaIndigo, NovaPurple)
                     )
                     CircularMetricGauge(
                         progress = ram.usedFraction,
                         title = "RAM",
                         valueText = "${(ram.usedFraction * 100).toInt()}%",
-                        subText = "\u200E${FileUtils.formatBytes(ram.availableBytes)}\u200E ${if (isArabic) "متاح" else "free"}",
-                        colors = listOf(NovaEmerald, NovaCyan, NovaAmber)
+                        subText = "\u200E${FileUtils.formatBytes(ram.availableBytes)}\u200E ${s.free}",
+                        colors = listOf(NovaEmerald, primary, NovaAmber)
                     )
                 }
                 Spacer(Modifier.height(14.dp))
@@ -161,39 +171,45 @@ fun HomeScreen(
                             scope.launch {
                                 val res = onBoost()
                                 boosting = false
-                                val msg = if (isArabic) {
-                                    "تم التسريع! كاش محرّر: ${FileUtils.formatBytes(res.clearedCacheBytes)} • RAM متاحة: +${FileUtils.formatBytes(res.freedRamBytes)}"
-                                } else {
-                                    "Boosted! Cache: ${FileUtils.formatBytes(res.clearedCacheBytes)} • RAM freed: ${FileUtils.formatBytes(res.freedRamBytes)}"
-                                }
-                                onMessage(msg)
+                                onMessage(
+                                    "RAM +\u200E${FileUtils.formatBytes(res.freedRamBytes)}\u200E • Cache \u200E${FileUtils.formatBytes(res.clearedCacheBytes)}\u200E"
+                                )
                             }
                         },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = NovaCyan)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = primary,
+                            contentColor = onPrimary
+                        )
                     ) {
                         if (boosting) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF042F3B))
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = onPrimary)
                         } else {
-                            Icon(Icons.Rounded.RocketLaunch, null, tint = Color(0xFF042F3B), modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.RocketLaunch, null, tint = onPrimary, modifier = Modifier.size(18.dp))
                         }
                         Spacer(Modifier.width(6.dp))
-                        Text(
-                            if (isArabic) "بوست الذاكرة" else "Boost RAM",
-                            color = Color(0xFF042F3B),
-                            fontWeight = FontWeight.Bold
-                        )
+                        Text(s.boostRam, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
-                    Button(
+                    // Fixed readable contrast on dark/OLED/light themes
+                    OutlinedButton(
                         onClick = onOpenCleaner,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
                     ) {
                         Icon(Icons.Rounded.Memory, null, modifier = Modifier.size(18.dp), tint = NovaEmerald)
                         Spacer(Modifier.width(6.dp))
-                        Text(if (isArabic) "تنظيف شامل" else "Deep Clean")
+                        Text(
+                            s.deepClean,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
                     }
                 }
             }
@@ -211,15 +227,15 @@ fun HomeScreen(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Brush.linearGradient(listOf(NovaCyan.copy(alpha = 0.25f), NovaIndigo.copy(alpha = 0.2f)))),
+                                .background(Brush.linearGradient(listOf(primary.copy(alpha = 0.25f), NovaIndigo.copy(alpha = 0.2f)))),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.Download, null, tint = NovaCyan)
+                            Icon(Icons.Rounded.Download, null, tint = primary)
                         }
                         Spacer(Modifier.width(10.dp))
                         Column {
-                            Text(if (isArabic) "التنزيلات" else "Downloads", style = MaterialTheme.typography.titleMedium)
-                            Text("Download/", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(s.downloads, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                            Text("\u200EDownload/\u200E", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -236,9 +252,9 @@ fun HomeScreen(
                         }
                         Spacer(Modifier.width(10.dp))
                         Column {
-                            Text(if (isArabic) "سلة المهملات" else "Trash", style = MaterialTheme.typography.titleMedium)
+                            Text(s.trash, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                             Text(
-                                "$trashCount ${if (isArabic) "ملف" else "items"}",
+                                "$trashCount ${s.itemsCount}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -248,72 +264,103 @@ fun HomeScreen(
             }
         }
 
-        // Categories Grid (2 rows of 4/3 cards)
+        // Balanced 4×2 Categories Grid (7 categories + Favorites)
         item {
-            Text(
-                text = if (isArabic) "الأقسام السريعة" else "Quick Categories",
-                style = MaterialTheme.typography.titleLarge
-            )
+            Text(text = s.quickCategories, style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                quickCategories.chunked(4).forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        rowItems.forEach { cat ->
-                            val (icon, tint) = categoryVisual(cat)
-                            GlassCard(
-                                modifier = Modifier.weight(1f),
-                                onClick = { onOpenCategory(cat) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    quickCategories.take(4).forEach { cat ->
+                        val (icon, tint) = categoryVisual(cat)
+                        GlassCard(
+                            modifier = Modifier.weight(1f),
+                            onClick = { onOpenCategory(cat) }
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Icon(icon, null, tint = tint, modifier = Modifier.size(26.dp))
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = if (isArabic) cat.labelAr else cat.labelEn,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                Icon(icon, null, tint = tint, modifier = Modifier.size(26.dp))
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = if (s.isRtl) cat.labelAr else cat.labelEn,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
-                        repeat(4 - rowItems.size) {
-                            Spacer(Modifier.weight(1f))
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    quickCategories.drop(4).forEach { cat ->
+                        val (icon, tint) = categoryVisual(cat)
+                        GlassCard(
+                            modifier = Modifier.weight(1f),
+                            onClick = { onOpenCategory(cat) }
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(icon, null, tint = tint, modifier = Modifier.size(26.dp))
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = if (s.isRtl) cat.labelAr else cat.labelEn,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    // 8th balanced tile: Favorites
+                    GlassCard(
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenFavorites
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(Icons.Rounded.Star, null, tint = NovaAmber, modifier = Modifier.size(26.dp))
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = if (favoriteCount > 0) "${s.favorites} ($favoriteCount)" else s.favorites,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
             }
         }
 
-        // Recent Files
+        // Recent Files with REAL Thumbnails
         item {
-            Text(
-                text = if (isArabic) "أحدث الملفات" else "Recent Files",
-                style = MaterialTheme.typography.titleLarge
-            )
+            Text(text = s.recentFiles, style = MaterialTheme.typography.titleLarge)
         }
         if (recentFiles.isEmpty()) {
             item {
-                Text(
-                    if (isArabic) "لا توجد ملفات حديثة بعد." else "No recent files found.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text(s.noRecentFiles, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             items(recentFiles.take(12), key = { it.path }) { item ->
                 GlassCard(modifier = Modifier.fillMaxWidth(), onClick = { onOpenFile(item) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        CategoryIconBox(item.category, item.isDirectory, size = 40.dp)
+                        FileThumbnail(item = item, size = 44.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(item.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                "\u200E${FileUtils.formatBytes(item.size)}\u200E • ${FileUtils.formatDate(item.lastModified)}",
+                                "\u200E${FileUtils.formatBytes(item.size)}\u200E • \u200E${FileUtils.formatDate(item.lastModified)}\u200E",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

@@ -4,30 +4,40 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.novafiles.ai.ai.AiProvider
+import com.novafiles.ai.i18n.AppLanguage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "novafiles_prefs")
 
-enum class ThemeMode(val labelAr: String, val labelEn: String) {
-    DARK("داكن زجاجي", "Glass Dark"),
-    OLED("أسود OLED", "Pure OLED"),
-    LIGHT("فاتح عصري", "Clean Light")
+enum class ThemeMode(val labelAr: String, val labelEn: String, val swatchHex: Long) {
+    DARK("داكن زجاجي", "Glass Dark", 0xFF22D3EE),
+    OLED("أسود OLED", "Pure OLED", 0xFF38BDF8),
+    LIGHT("فاتح عصري", "Clean Light", 0xFF0284C7),
+    DYNAMIC("ألوان النظام", "Material You", 0xFF818CF8),
+    OCEAN("أوشن نيون", "Ocean Neon", 0xFF06B6D4),
+    CYBER("سايبر بنفسجي", "Cyber Violet", 0xFFD946EF),
+    FOREST("غابة إيميرالد", "Forest Dark", 0xFF10B981)
 }
 
 data class AppPrefs(
     val themeMode: ThemeMode = ThemeMode.DARK,
-    val isArabic: Boolean = true,
+    val language: AppLanguage = AppLanguage.AR,
     val showHidden: Boolean = false,
     val gridMode: Boolean = false,
     val useTrash: Boolean = true,
+    val favoritePaths: Set<String> = emptySet(),
     val aiProvider: AiProvider = AiProvider.POLLINATIONS,
     val aiModel: String = AiProvider.POLLINATIONS.defaultModel,
     val aiBaseUrl: String = AiProvider.POLLINATIONS.defaultBaseUrl,
     val aiFreeModelsOnly: Boolean = true
-)
+) {
+    val isArabic: Boolean get() = language.resolveEffective() == AppLanguage.AR
+    val isRtl: Boolean get() = language.resolveEffective().isRtl
+}
 
 class SettingsStore(private val context: Context) {
 
@@ -35,10 +45,12 @@ class SettingsStore(private val context: Context) {
 
     private object Keys {
         val THEME = stringPreferencesKey("theme_mode")
-        val ARABIC = booleanPreferencesKey("is_arabic")
+        val LANGUAGE = stringPreferencesKey("app_language")
+        val ARABIC_LEGACY = booleanPreferencesKey("is_arabic")
         val HIDDEN = booleanPreferencesKey("show_hidden")
         val GRID = booleanPreferencesKey("grid_mode")
         val TRASH = booleanPreferencesKey("use_trash")
+        val FAVORITES = stringSetPreferencesKey("favorite_paths")
         val AI_PROVIDER = stringPreferencesKey("ai_provider")
         val AI_MODEL = stringPreferencesKey("ai_model")
         val AI_BASE_URL = stringPreferencesKey("ai_base_url")
@@ -49,14 +61,19 @@ class SettingsStore(private val context: Context) {
         val provider = runCatching {
             AiProvider.valueOf(p[Keys.AI_PROVIDER] ?: AiProvider.POLLINATIONS.name)
         }.getOrDefault(AiProvider.POLLINATIONS)
+        val lang = p[Keys.LANGUAGE]?.let { stored ->
+            runCatching { AppLanguage.valueOf(stored) }.getOrNull()
+        } ?: if (p[Keys.ARABIC_LEGACY] == false) AppLanguage.EN else AppLanguage.AR
+
         AppPrefs(
             themeMode = runCatching {
                 ThemeMode.valueOf(p[Keys.THEME] ?: ThemeMode.DARK.name)
             }.getOrDefault(ThemeMode.DARK),
-            isArabic = p[Keys.ARABIC] ?: true,
+            language = lang,
             showHidden = p[Keys.HIDDEN] ?: false,
             gridMode = p[Keys.GRID] ?: false,
             useTrash = p[Keys.TRASH] ?: true,
+            favoritePaths = p[Keys.FAVORITES] ?: emptySet(),
             aiProvider = provider,
             aiModel = p[Keys.AI_MODEL] ?: provider.defaultModel,
             aiBaseUrl = p[Keys.AI_BASE_URL] ?: provider.defaultBaseUrl,
@@ -68,8 +85,19 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { it[Keys.THEME] = mode.name }
     }
 
-    suspend fun setArabic(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.ARABIC] = enabled }
+    suspend fun setLanguage(language: AppLanguage) {
+        context.dataStore.edit {
+            it[Keys.LANGUAGE] = language.name
+            it[Keys.ARABIC_LEGACY] = (language.resolveEffective() == AppLanguage.AR)
+        }
+    }
+
+    suspend fun toggleFavorite(path: String) {
+        context.dataStore.edit { p ->
+            val current = p[Keys.FAVORITES]?.toMutableSet() ?: mutableSetOf()
+            if (!current.add(path)) current.remove(path)
+            p[Keys.FAVORITES] = current
+        }
     }
 
     suspend fun setShowHidden(enabled: Boolean) {

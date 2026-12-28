@@ -19,11 +19,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.FolderDelete
 import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Button
@@ -36,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,9 +49,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.novafiles.ai.data.BoostResult
 import com.novafiles.ai.data.CategoryBreakdown
@@ -56,20 +63,20 @@ import com.novafiles.ai.data.DuplicateGroup
 import com.novafiles.ai.data.FileItem
 import com.novafiles.ai.data.FileUtils
 import com.novafiles.ai.data.RamInfo
-import com.novafiles.ai.data.StorageInfo
+import com.novafiles.ai.i18n.UiStrings
 import com.novafiles.ai.ui.components.GlassCard
 import com.novafiles.ai.ui.components.categoryVisual
 import com.novafiles.ai.ui.theme.NovaAmber
 import com.novafiles.ai.ui.theme.NovaCyan
 import com.novafiles.ai.ui.theme.NovaEmerald
+import com.novafiles.ai.ui.theme.NovaPurple
 import com.novafiles.ai.ui.theme.NovaRose
 import kotlinx.coroutines.launch
 
 @Composable
 fun CleanerScreen(
-    isArabic: Boolean,
+    s: UiStrings,
     cleanerEngine: CleanerEngine,
-    storage: StorageInfo,
     ram: RamInfo,
     onBoost: suspend () -> BoostResult,
     onDeleteItems: (List<FileItem>) -> Unit,
@@ -78,11 +85,16 @@ fun CleanerScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
 
     var busy by remember { mutableStateOf(false) }
     var junkFiles by remember { mutableStateOf<List<FileItem>>(emptyList()) }
     var largeFiles by remember { mutableStateOf<List<FileItem>>(emptyList()) }
     var emptyFolders by remember { mutableStateOf<List<FileItem>>(emptyList()) }
+    var apkFiles by remember { mutableStateOf<List<FileItem>>(emptyList()) }
+    var messengerFiles by remember { mutableStateOf<List<FileItem>>(emptyList()) }
+    var oldScreenshots by remember { mutableStateOf<List<FileItem>>(emptyList()) }
     var duplicates by remember { mutableStateOf<List<DuplicateGroup>>(emptyList()) }
     var breakdown by remember { mutableStateOf<List<CategoryBreakdown>>(emptyList()) }
     var lastBoost by remember { mutableStateOf<BoostResult?>(null) }
@@ -92,18 +104,21 @@ fun CleanerScreen(
         busy = true
         scope.launch {
             junkFiles = cleanerEngine.scanJunkFiles()
-            largeFiles = cleanerEngine.scanLargeFiles()
             emptyFolders = cleanerEngine.scanEmptyFolders()
+            apkFiles = cleanerEngine.scanApks()
+            messengerFiles = cleanerEngine.scanMessengerMedia()
+            oldScreenshots = cleanerEngine.scanOldScreenshots()
+            largeFiles = cleanerEngine.scanLargeFiles()
             duplicates = cleanerEngine.scanDuplicates()
             breakdown = cleanerEngine.scanCategoryBreakdown()
             busy = false
-            onMessage(if (isArabic) "اكتمل الفحص الشامل" else "Full scan completed")
+            onMessage(s.scanComplete)
         }
     }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 100.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -112,39 +127,28 @@ fun CleanerScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column {
-                    Text(
-                        if (isArabic) "التنظيف وتسريع الذاكرة" else "Cleaner & RAM Boost",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        if (isArabic) "كشف المكررات SHA-256 والمهملات والمجلدات الفارغة" else "Junk, SHA-256 duplicates, large files & boost",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(s.cleanerTitle, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text(s.cleanerSubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = {
-                    runCatching {
-                        context.startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
-                    }
-                }) {
-                    Icon(Icons.Rounded.Settings, null)
-                }
+                    runCatching { context.startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) }
+                }) { Icon(Icons.Rounded.Settings, null) }
             }
         }
 
         // RAM Boost Hero Card
         item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Column(modifier = Modifier.weight(1f)) {
+                        Text(s.ramStatus, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            if (isArabic) "حالة الذاكرة العشوائية RAM" else "RAM Status",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            "\u200E${FileUtils.formatBytes(ram.usedBytes)} / ${FileUtils.formatBytes(ram.totalBytes)}\u200E (${(ram.usedFraction * 100).toInt()}%)",
+                            "\u200E${FileUtils.formatBytes(ram.usedBytes)} / ${FileUtils.formatBytes(ram.totalBytes)} (${(ram.usedFraction * 100).toInt()}%)\u200E",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -157,38 +161,33 @@ fun CleanerScreen(
                                 val res = onBoost()
                                 lastBoost = res
                                 busy = false
-                                onMessage(
-                                    if (isArabic) "تم تفريغ كاش ${FileUtils.formatBytes(res.clearedCacheBytes)} وتحرير RAM ${FileUtils.formatBytes(res.freedRamBytes)}"
-                                    else "Cleared ${FileUtils.formatBytes(res.clearedCacheBytes)} cache • Freed ${FileUtils.formatBytes(res.freedRamBytes)} RAM"
-                                )
+                                onMessage("RAM +\u200E${FileUtils.formatBytes(res.freedRamBytes)}\u200E • Cache \u200E${FileUtils.formatBytes(res.clearedCacheBytes)}\u200E")
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = NovaCyan),
+                        colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = onPrimary),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color(0xFF042F3B))
-                        else Icon(Icons.Rounded.RocketLaunch, null, tint = Color(0xFF042F3B), modifier = Modifier.size(18.dp))
+                        if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = onPrimary)
+                        else Icon(Icons.Rounded.RocketLaunch, null, tint = onPrimary, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (isArabic) "بوست الآن" else "Boost Now", color = Color(0xFF042F3B), fontWeight = FontWeight.Bold)
+                        Text(s.boostNow, fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                LinearProgressIndicator(
-                    progress = { ram.usedFraction },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp)),
-                    color = if (ram.usedFraction > 0.85f) NovaRose else NovaEmerald
-                )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    LinearProgressIndicator(
+                        progress = { ram.usedFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        color = if (ram.usedFraction > 0.85f) NovaRose else NovaEmerald
+                    )
+                }
                 lastBoost?.let { res ->
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        if (isArabic) {
-                            "آخر عملية: كاش ${FileUtils.formatBytes(res.clearedCacheBytes)} • RAM ${FileUtils.formatBytes(res.freedRamBytes)} • إشارات تقليص: ${res.killedHintCount}"
-                        } else {
-                            "Last boost: Cache ${FileUtils.formatBytes(res.clearedCacheBytes)} • RAM ${FileUtils.formatBytes(res.freedRamBytes)} • Trimmed: ${res.killedHintCount}"
-                        },
+                        "\u200ECache: ${FileUtils.formatBytes(res.clearedCacheBytes)} • RAM: +${FileUtils.formatBytes(res.freedRamBytes)} • Trim: ${res.killedHintCount}\u200E",
                         style = MaterialTheme.typography.bodySmall,
                         color = NovaEmerald
                     )
@@ -196,7 +195,6 @@ fun CleanerScreen(
             }
         }
 
-        // Scan Button
         item {
             Button(
                 onClick = { runFullScan() },
@@ -208,15 +206,14 @@ fun CleanerScreen(
             ) {
                 Icon(Icons.Rounded.CleaningServices, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(if (busy) (if (isArabic) "جاري الفحص..." else "Scanning...") else (if (isArabic) "بدء الفحص الشامل للتخزين" else "Start Full Storage Scan"))
+                Text(if (busy) s.scanning else s.startFullScan)
             }
         }
 
-        // Storage Breakdown
         if (breakdown.isNotEmpty()) {
             item {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(if (isArabic) "تحليل التخزين حسب النوع" else "Storage Breakdown", style = MaterialTheme.typography.titleMedium)
+                    Text(s.storageBreakdown, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(10.dp))
                     val totalMeasured = breakdown.sumOf { it.totalBytes }.coerceAtLeast(1L)
                     breakdown.forEach { row ->
@@ -225,72 +222,90 @@ fun CleanerScreen(
                         Column(modifier = Modifier.padding(vertical = 4.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(
-                                    "${if (isArabic) row.category.labelAr else row.category.labelEn} (${row.count})",
+                                    "${if (s.isRtl) row.category.labelAr else row.category.labelEn} (${row.count})",
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                                 Text("\u200E${FileUtils.formatBytes(row.totalBytes)}\u200E", style = MaterialTheme.typography.bodySmall, color = tint)
                             }
-                            LinearProgressIndicator(
-                                progress = { frac },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(3.dp)),
-                                color = tint
-                            )
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                LinearProgressIndicator(
+                                    progress = { frac },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(3.dp)),
+                                    color = tint
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Junk Files Section
+        // Smart Cleanup Cards
         item {
-            val junkSize = junkFiles.sumOf { it.size }
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.CleaningServices, null, tint = NovaAmber)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(if (isArabic) "الملفات المؤقتة والمهملات (${junkFiles.size})" else "Junk & Temp (${junkFiles.size})", style = MaterialTheme.typography.titleMedium)
-                        Text("\u200E${FileUtils.formatBytes(junkSize)}\u200E", style = MaterialTheme.typography.bodySmall, color = NovaAmber)
-                    }
-                    if (junkFiles.isNotEmpty()) {
-                        TextButton(onClick = { onDeleteItems(junkFiles); junkFiles = emptyList() }) {
-                            Text(if (isArabic) "حذف الكل" else "Clean", color = NovaRose)
-                        }
-                    }
-                }
-            }
+            CleanerBucketCard(
+                icon = Icons.Rounded.CleaningServices,
+                tint = NovaAmber,
+                title = "${s.junkTemp} (${junkFiles.size})",
+                sizeBytes = junkFiles.sumOf { it.size },
+                actionLabel = s.cleanAll,
+                hasItems = junkFiles.isNotEmpty(),
+                onClean = { onDeleteItems(junkFiles); junkFiles = emptyList() }
+            )
         }
-
-        // Empty Folders Section
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.FolderDelete, null, tint = NovaCyan)
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        if (isArabic) "المجلدات الفارغة (${emptyFolders.size})" else "Empty Folders (${emptyFolders.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (emptyFolders.isNotEmpty()) {
-                        TextButton(onClick = { onDeleteItems(emptyFolders); emptyFolders = emptyList() }) {
-                            Text(if (isArabic) "إزالة الكل" else "Remove", color = NovaRose)
-                        }
-                    }
-                }
-            }
+            CleanerBucketCard(
+                icon = Icons.Rounded.FolderDelete,
+                tint = NovaCyan,
+                title = "${s.emptyFolders} (${emptyFolders.size})",
+                sizeBytes = 0L,
+                showSize = false,
+                actionLabel = s.removeAll,
+                hasItems = emptyFolders.isNotEmpty(),
+                onClean = { onDeleteItems(emptyFolders); emptyFolders = emptyList() }
+            )
+        }
+        item {
+            CleanerBucketCard(
+                icon = Icons.Rounded.Android,
+                tint = NovaEmerald,
+                title = "${s.apkInstallers} (${apkFiles.size})",
+                sizeBytes = apkFiles.sumOf { it.size },
+                actionLabel = s.cleanAll,
+                hasItems = apkFiles.isNotEmpty(),
+                onClean = { onDeleteItems(apkFiles); apkFiles = emptyList() }
+            )
+        }
+        item {
+            CleanerBucketCard(
+                icon = Icons.Rounded.ChatBubbleOutline,
+                tint = NovaPurple,
+                title = "${s.messengerMedia} (${messengerFiles.size})",
+                sizeBytes = messengerFiles.sumOf { it.size },
+                actionLabel = s.cleanAll,
+                hasItems = messengerFiles.isNotEmpty(),
+                onClean = { onDeleteItems(messengerFiles); messengerFiles = emptyList() }
+            )
+        }
+        item {
+            CleanerBucketCard(
+                icon = Icons.Rounded.Screenshot,
+                tint = NovaRose,
+                title = "${s.oldScreenshots} (${oldScreenshots.size})",
+                sizeBytes = oldScreenshots.sumOf { it.size },
+                actionLabel = s.cleanAll,
+                hasItems = oldScreenshots.isNotEmpty(),
+                onClean = { onDeleteItems(oldScreenshots); oldScreenshots = emptyList() }
+            )
         }
 
-        // Duplicate Groups (SHA-256)
         if (duplicates.isNotEmpty()) {
             item {
                 val reclaim = duplicates.sumOf { it.reclaimableBytes }
                 Text(
-                    if (isArabic) "الملفات المكررة (${duplicates.size} مجموعة • يمكن توفير ${FileUtils.formatBytes(reclaim)})"
-                    else "Duplicates (${duplicates.size} groups • Save ${FileUtils.formatBytes(reclaim)})",
+                    "${s.duplicates} (${duplicates.size} • \u200E${FileUtils.formatBytes(reclaim)}\u200E)",
                     style = MaterialTheme.typography.titleMedium,
                     color = NovaRose
                 )
@@ -303,31 +318,22 @@ fun CleanerScreen(
                         Column(Modifier.weight(1f)) {
                             Text(grp.files.first().name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                "${grp.files.size}× • ${FileUtils.formatBytes(grp.sizeEach)} • SHA-256: ${grp.sha256.take(10)}…",
+                                "\u200E${grp.files.size}× • ${FileUtils.formatBytes(grp.sizeEach)} • ${grp.sha256.take(10)}…\u200E",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         TextButton(onClick = {
-                            val extras = grp.files.drop(1) // Keep newest
-                            onDeleteItems(extras)
+                            onDeleteItems(grp.files.drop(1))
                             duplicates = duplicates.filterNot { it.sha256 == grp.sha256 }
-                        }) {
-                            Text(if (isArabic) "إبقاء الأحدث" else "Keep newest", color = NovaCyan)
-                        }
+                        }) { Text(s.keepNewest, color = primary) }
                     }
                 }
             }
         }
 
-        // Large Files
         if (largeFiles.isNotEmpty()) {
-            item {
-                Text(
-                    if (isArabic) "الملفات الكبيرة (+50 MB)" else "Large Files (+50 MB)",
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
+            item { Text(s.largeFiles, style = MaterialTheme.typography.titleMedium) }
             items(largeFiles.take(30), key = { it.path }) { file ->
                 GlassCard(modifier = Modifier.fillMaxWidth(), onClick = { onOpenItem(file) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -337,9 +343,7 @@ fun CleanerScreen(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(NovaAmber.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.Storage, null, tint = NovaAmber)
-                        }
+                        ) { Icon(Icons.Rounded.Storage, null, tint = NovaAmber) }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(file.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -348,11 +352,37 @@ fun CleanerScreen(
                         IconButton(onClick = {
                             onDeleteItems(listOf(file))
                             largeFiles = largeFiles.filterNot { it.path == file.path }
-                        }) {
-                            Icon(Icons.Rounded.Delete, null, tint = NovaRose)
-                        }
+                        }) { Icon(Icons.Rounded.Delete, null, tint = NovaRose) }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CleanerBucketCard(
+    icon: ImageVector,
+    tint: Color,
+    title: String,
+    sizeBytes: Long,
+    showSize: Boolean = true,
+    actionLabel: String,
+    hasItems: Boolean,
+    onClean: () -> Unit
+) {
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = tint)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (showSize) {
+                    Text("\u200E${FileUtils.formatBytes(sizeBytes)}\u200E", style = MaterialTheme.typography.bodySmall, color = tint)
+                }
+            }
+            if (hasItems) {
+                TextButton(onClick = onClean) { Text(actionLabel, color = NovaRose) }
             }
         }
     }

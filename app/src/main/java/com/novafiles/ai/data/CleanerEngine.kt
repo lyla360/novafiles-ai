@@ -146,6 +146,54 @@ class CleanerEngine(private val context: Context) {
         FileUtils.groupDuplicatesByKey(hashed)
     }
 
+    suspend fun scanApks(): List<FileItem> = withContext(Dispatchers.IO) {
+        val found = mutableListOf<FileItem>()
+        FileRepository.walkSafe(Environment.getExternalStorageDirectory(), showHidden = false) { file ->
+            if (file.isFile && file.extension.lowercase() in setOf("apk", "apks", "xapk")) {
+                found.add(FileUtils.fromFile(file))
+            }
+            found.size < 200
+        }
+        found.sortedByDescending { it.size }
+    }
+
+    suspend fun scanMessengerMedia(): List<FileItem> = withContext(Dispatchers.IO) {
+        val root = Environment.getExternalStorageDirectory()
+        val roots = listOf(
+            File(root, "WhatsApp/Media"),
+            File(root, "Android/media/com.whatsapp/WhatsApp/Media"),
+            File(root, "Telegram"),
+            File(root, "Pictures/Telegram"),
+            File(root, "Movies/Telegram")
+        ).filter { it.exists() && it.isDirectory }
+        val found = mutableListOf<FileItem>()
+        for (dir in roots) {
+            FileRepository.walkSafe(dir, showHidden = false) { file ->
+                if (file.isFile && file.length() > 10 * 1024) {
+                    found.add(FileUtils.fromFile(file))
+                }
+                found.size < 400
+            }
+        }
+        found.sortedByDescending { it.size }
+    }
+
+    suspend fun scanOldScreenshots(olderThanDays: Int = 30): List<FileItem> = withContext(Dispatchers.IO) {
+        val cutoff = System.currentTimeMillis() - olderThanDays.toLong() * 86_400_000L
+        val found = mutableListOf<FileItem>()
+        val root = Environment.getExternalStorageDirectory()
+        listOf(File(root, "Pictures/Screenshots"), File(root, "DCIM/Screenshots")).forEach { dir ->
+            if (dir.exists()) {
+                dir.listFiles()?.forEach { file ->
+                    if (file.isFile && file.lastModified() < cutoff) {
+                        found.add(FileUtils.fromFile(file))
+                    }
+                }
+            }
+        }
+        found.sortedByDescending { it.size }
+    }
+
     suspend fun scanCategoryBreakdown(): List<CategoryBreakdown> = withContext(Dispatchers.IO) {
         val totals = mutableMapOf<FileCategory, Long>()
         val counts = mutableMapOf<FileCategory, Int>()

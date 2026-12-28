@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentCut
@@ -57,7 +58,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.novafiles.ai.data.FileCategory
 import com.novafiles.ai.data.FileItem
@@ -65,6 +65,7 @@ import com.novafiles.ai.data.FileUtils
 import com.novafiles.ai.data.SortField
 import com.novafiles.ai.data.SortOrder
 import com.novafiles.ai.data.TrashEntry
+import com.novafiles.ai.i18n.UiStrings
 import com.novafiles.ai.ui.components.FileItemGridTile
 import com.novafiles.ai.ui.components.FileItemRow
 import com.novafiles.ai.ui.components.GlassCard
@@ -74,13 +75,15 @@ import java.io.File
 
 @Composable
 fun FilesScreen(
-    isArabic: Boolean,
+    s: UiStrings,
     rootPath: String,
     currentDir: String,
     items: List<FileItem>,
     trashEntries: List<TrashEntry>,
+    favoritePaths: Set<String>,
     activeCategory: FileCategory?,
     inTrashMode: Boolean,
+    inFavoritesMode: Boolean,
     searchQuery: String,
     gridMode: Boolean,
     sortField: SortField,
@@ -90,12 +93,15 @@ fun FilesScreen(
     onNavigateDir: (String) -> Unit,
     onClearCategory: () -> Unit,
     onExitTrash: () -> Unit,
+    onExitFavorites: () -> Unit,
     onSearchChange: (String) -> Unit,
     onToggleGrid: () -> Unit,
     onChangeSort: (SortField, SortOrder) -> Unit,
     onOpenItem: (FileItem) -> Unit,
+    onToggleFavorite: (FileItem) -> Unit,
     onRenameRequest: (FileItem) -> Unit,
     onAiRenameRequest: (List<FileItem>) -> Unit,
+    onSmartOrganizeRequest: () -> Unit,
     onDeleteRequest: (List<FileItem>) -> Unit,
     onShare: (FileItem) -> Unit,
     onInfo: (FileItem) -> Unit,
@@ -120,6 +126,7 @@ fun FilesScreen(
 
     val selectionMode = selectedPaths.isNotEmpty()
     val selectedItems = items.filter { it.path in selectedPaths }
+    val primary = MaterialTheme.colorScheme.primary
 
     Column(
         modifier = Modifier
@@ -128,10 +135,9 @@ fun FilesScreen(
     ) {
         Spacer(Modifier.height(8.dp))
 
-        // Top Header / Selection Bar
         if (selectionMode) {
             Surface(
-                color = NovaCyan.copy(alpha = 0.14f),
+                color = primary.copy(alpha = 0.14f),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -139,12 +145,10 @@ fun FilesScreen(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { selectedPaths.clear() }) {
-                        Icon(Icons.Rounded.Close, null)
-                    }
+                    IconButton(onClick = { selectedPaths.clear() }) { Icon(Icons.Rounded.Close, null) }
                     Text("${selectedPaths.size}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     IconButton(onClick = { onAiRenameRequest(selectedItems); selectedPaths.clear() }) {
-                        Icon(Icons.Rounded.AutoAwesome, null, tint = NovaCyan)
+                        Icon(Icons.Rounded.AutoAwesome, null, tint = primary)
                     }
                     IconButton(onClick = { onCopyOrMoveSelection(selectedItems, false); selectedPaths.clear() }) {
                         Icon(Icons.Rounded.ContentCopy, null)
@@ -165,11 +169,12 @@ fun FilesScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val canGoUp = !inTrashMode && activeCategory == null && currentDir != rootPath
-                if (canGoUp || inTrashMode || activeCategory != null) {
+                val canGoUp = !inTrashMode && !inFavoritesMode && activeCategory == null && currentDir != rootPath
+                if (canGoUp || inTrashMode || inFavoritesMode || activeCategory != null) {
                     IconButton(onClick = {
                         when {
                             inTrashMode -> onExitTrash()
+                            inFavoritesMode -> onExitFavorites()
                             activeCategory != null -> onClearCategory()
                             else -> File(currentDir).parent?.let { onNavigateDir(it) }
                         }
@@ -179,9 +184,10 @@ fun FilesScreen(
                 }
                 Text(
                     text = when {
-                        inTrashMode -> if (isArabic) "سلة المهملات" else "Trash"
-                        activeCategory != null -> if (isArabic) activeCategory.labelAr else activeCategory.labelEn
-                        currentDir == rootPath -> if (isArabic) "الذاكرة الداخلية" else "Internal Storage"
+                        inTrashMode -> s.trash
+                        inFavoritesMode -> s.favorites
+                        activeCategory != null -> if (s.isRtl) activeCategory.labelAr else activeCategory.labelEn
+                        currentDir == rootPath -> s.internalStorage
                         else -> File(currentDir).name
                     },
                     style = MaterialTheme.typography.titleLarge,
@@ -190,27 +196,21 @@ fun FilesScreen(
                 if (inTrashMode) {
                     if (trashEntries.isNotEmpty()) {
                         TextButton(onClick = onEmptyTrash) {
-                            Text(if (isArabic) "إفراغ الكل" else "Empty", color = NovaRose)
+                            Text(s.emptyTrash, color = NovaRose)
                         }
                     }
                 } else {
-                    IconButton(onClick = { searchVisible = !searchVisible }) {
-                        Icon(Icons.Rounded.Search, null)
-                    }
-                    IconButton(onClick = { nameInput = ""; newFolderDialog = true }) {
-                        Icon(Icons.Rounded.CreateNewFolder, null)
-                    }
-                    IconButton(onClick = { nameInput = "note.txt"; newNoteDialog = true }) {
-                        Icon(Icons.Rounded.NoteAdd, null)
+                    IconButton(onClick = { searchVisible = !searchVisible }) { Icon(Icons.Rounded.Search, null) }
+                    if (!inFavoritesMode && activeCategory == null) {
+                        IconButton(onClick = { nameInput = ""; newFolderDialog = true }) { Icon(Icons.Rounded.CreateNewFolder, null) }
+                        IconButton(onClick = { nameInput = "note.txt"; newNoteDialog = true }) { Icon(Icons.Rounded.NoteAdd, null) }
                     }
                     Box {
-                        IconButton(onClick = { sortMenu = true }) {
-                            Icon(Icons.Rounded.Sort, null)
-                        }
+                        IconButton(onClick = { sortMenu = true }) { Icon(Icons.Rounded.Sort, null) }
                         DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                             SortField.entries.forEach { field ->
                                 DropdownMenuItem(
-                                    text = { Text(if (isArabic) field.labelAr else field.labelEn) },
+                                    text = { Text(if (s.isRtl) field.labelAr else field.labelEn) },
                                     onClick = {
                                         val nextOrder = if (sortField == field && sortOrder == SortOrder.ASC) SortOrder.DESC else SortOrder.ASC
                                         onChangeSort(field, nextOrder)
@@ -227,11 +227,10 @@ fun FilesScreen(
             }
         }
 
-        // Clipboard Paste Banner
         if (clipboardPaths.isNotEmpty() && !inTrashMode) {
             Spacer(Modifier.height(6.dp))
             Surface(
-                color = NovaCyan.copy(alpha = 0.14f),
+                color = primary.copy(alpha = 0.14f),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -239,37 +238,26 @@ fun FilesScreen(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.ContentPaste, null, tint = NovaCyan, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.ContentPaste, null, tint = primary, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (isArabic) {
-                            "${clipboardPaths.size} عنصر جاهز لـ${if (clipboardIsMove) "النقل" else "النسخ"}"
-                        } else {
-                            "${clipboardPaths.size} item(s) ready to ${if (clipboardIsMove) "move" else "copy"}"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(onClick = onCancelClipboard) { Text(if (isArabic) "إلغاء" else "Cancel") }
-                    Button(onClick = onPasteHere) { Text(if (isArabic) "لصق هنا" else "Paste") }
+                    Text("${clipboardPaths.size} ${s.itemsCount}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onCancelClipboard) { Text(s.cancel) }
+                    Button(onClick = onPasteHere) { Text(s.pasteHere) }
                 }
             }
         }
 
-        // Search box
         if (searchVisible && !inTrashMode) {
             Spacer(Modifier.height(6.dp))
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = onSearchChange,
                 singleLine = true,
-                placeholder = { Text(if (isArabic) "ابحث في كل الملفات..." else "Search files...") },
+                placeholder = { Text(s.searchHint) },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onSearchChange("") }) {
-                            Icon(Icons.Rounded.Close, null)
-                        }
+                        IconButton(onClick = { onSearchChange("") }) { Icon(Icons.Rounded.Close, null) }
                     }
                 },
                 shape = RoundedCornerShape(16.dp),
@@ -277,17 +265,18 @@ fun FilesScreen(
             )
         }
 
-        // Breadcrumb chips
-        if (!inTrashMode && activeCategory == null && searchQuery.isBlank()) {
+        // Breadcrumbs + Smart Organize + AI Rename chips
+        if (!inTrashMode && !inFavoritesMode && activeCategory == null && searchQuery.isBlank()) {
             Spacer(Modifier.height(4.dp))
             val rel = currentDir.removePrefix(rootPath).trim('/')
             val parts = if (rel.isEmpty()) emptyList() else rel.split('/')
+            val hasLooseFiles = items.any { !it.isDirectory }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 item {
                     FilterChip(
                         selected = parts.isEmpty(),
                         onClick = { onNavigateDir(rootPath) },
-                        label = { Text(if (isArabic) "الرئيسية" else "Root") }
+                        label = { Text(s.root) }
                     )
                 }
                 parts.forEachIndexed { idx, segment ->
@@ -300,12 +289,19 @@ fun FilesScreen(
                         )
                     }
                 }
-                if (items.isNotEmpty()) {
+                if (hasLooseFiles) {
+                    item {
+                        AssistChip(
+                            onClick = onSmartOrganizeRequest,
+                            leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, null, modifier = Modifier.size(16.dp), tint = primary) },
+                            label = { Text(s.aiOrganize) }
+                        )
+                    }
                     item {
                         AssistChip(
                             onClick = { onAiRenameRequest(items.filter { !it.isDirectory }.take(15)) },
                             leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(16.dp), tint = NovaCyan) },
-                            label = { Text(if (isArabic) "تسمية AI للمجلد" else "AI Rename") }
+                            label = { Text(s.aiRename) }
                         )
                     }
                 }
@@ -314,19 +310,15 @@ fun FilesScreen(
 
         Spacer(Modifier.height(8.dp))
 
-        // Trash View
         if (inTrashMode) {
             if (trashEntries.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        if (isArabic) "سلة المهملات فارغة." else "Trash is empty.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Text(s.trashEmpty, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 100.dp)
+                    contentPadding = PaddingValues(bottom = 110.dp)
                 ) {
                     items(trashEntries, key = { it.id }) { entry ->
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -334,13 +326,13 @@ fun FilesScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(entry.name, style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        "${FileUtils.formatBytes(entry.size)} • ${FileUtils.formatDate(entry.deletedAt)}",
+                                        "\u200E${FileUtils.formatBytes(entry.size)}\u200E • \u200E${FileUtils.formatDate(entry.deletedAt)}\u200E",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 IconButton(onClick = { onRestoreTrash(entry) }) {
-                                    Icon(Icons.Rounded.RestoreFromTrash, null, tint = NovaCyan)
+                                    Icon(Icons.Rounded.RestoreFromTrash, null, tint = primary)
                                 }
                                 IconButton(onClick = { onDeleteTrashForever(entry) }) {
                                     Icon(Icons.Rounded.DeleteForever, null, tint = NovaRose)
@@ -353,7 +345,7 @@ fun FilesScreen(
         } else if (items.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    if (isArabic) "لا توجد ملفات هنا." else "No files here.",
+                    if (inFavoritesMode) s.noFavorites else s.noFilesHere,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -362,13 +354,14 @@ fun FilesScreen(
                 columns = GridCells.Fixed(2),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 100.dp)
+                contentPadding = PaddingValues(bottom = 110.dp)
             ) {
                 items(items, key = { it.path }) { item ->
                     val isSel = item.path in selectedPaths
                     FileItemGridTile(
                         item = item,
-                        isArabic = isArabic,
+                        s = s,
+                        isFavorite = item.path in favoritePaths,
                         isSelected = isSel,
                         onClick = {
                             if (selectionMode) {
@@ -376,6 +369,7 @@ fun FilesScreen(
                             } else onOpenItem(item)
                         },
                         onLongClick = { if (!isSel) selectedPaths.add(item.path) },
+                        onToggleFavorite = { onToggleFavorite(item) },
                         onRename = { onRenameRequest(item) },
                         onAiRename = { onAiRenameRequest(listOf(item)) },
                         onDelete = { onDeleteRequest(listOf(item)) },
@@ -389,13 +383,14 @@ fun FilesScreen(
         } else {
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 100.dp)
+                contentPadding = PaddingValues(bottom = 110.dp)
             ) {
                 items(items, key = { it.path }) { item ->
                     val isSel = item.path in selectedPaths
                     FileItemRow(
                         item = item,
-                        isArabic = isArabic,
+                        s = s,
+                        isFavorite = item.path in favoritePaths,
                         isSelected = isSel,
                         selectionMode = selectionMode,
                         onClick = {
@@ -404,6 +399,7 @@ fun FilesScreen(
                             } else onOpenItem(item)
                         },
                         onLongClick = { if (!isSel) selectedPaths.add(item.path) },
+                        onToggleFavorite = { onToggleFavorite(item) },
                         onRename = { onRenameRequest(item) },
                         onAiRename = { onAiRenameRequest(listOf(item)) },
                         onDelete = { onDeleteRequest(listOf(item)) },
@@ -420,23 +416,18 @@ fun FilesScreen(
     if (newFolderDialog) {
         AlertDialog(
             onDismissRequest = { newFolderDialog = false },
-            title = { Text(if (isArabic) "مجلد جديد" else "New Folder") },
+            title = { Text(s.newFolder) },
             text = {
-                OutlinedTextField(
-                    value = nameInput,
-                    onValueChange = { nameInput = it },
-                    singleLine = true,
-                    placeholder = { Text(if (isArabic) "اسم المجلد" else "Folder name") }
-                )
+                OutlinedTextField(value = nameInput, onValueChange = { nameInput = it }, singleLine = true)
             },
             confirmButton = {
                 Button(onClick = {
                     if (nameInput.isNotBlank()) onCreateFolder(nameInput)
                     newFolderDialog = false
-                }) { Text(if (isArabic) "إنشاء" else "Create") }
+                }) { Text(s.create) }
             },
             dismissButton = {
-                TextButton(onClick = { newFolderDialog = false }) { Text(if (isArabic) "إلغاء" else "Cancel") }
+                TextButton(onClick = { newFolderDialog = false }) { Text(s.cancel) }
             }
         )
     }
@@ -444,23 +435,18 @@ fun FilesScreen(
     if (newNoteDialog) {
         AlertDialog(
             onDismissRequest = { newNoteDialog = false },
-            title = { Text(if (isArabic) "ملف نصي جديد" else "New Text File") },
+            title = { Text(s.newTextFile) },
             text = {
-                OutlinedTextField(
-                    value = nameInput,
-                    onValueChange = { nameInput = it },
-                    singleLine = true,
-                    placeholder = { Text("note.txt") }
-                )
+                OutlinedTextField(value = nameInput, onValueChange = { nameInput = it }, singleLine = true)
             },
             confirmButton = {
                 Button(onClick = {
                     if (nameInput.isNotBlank()) onCreateNote(nameInput)
                     newNoteDialog = false
-                }) { Text(if (isArabic) "إنشاء" else "Create") }
+                }) { Text(s.create) }
             },
             dismissButton = {
-                TextButton(onClick = { newNoteDialog = false }) { Text(if (isArabic) "إلغاء" else "Cancel") }
+                TextButton(onClick = { newNoteDialog = false }) { Text(s.cancel) }
             }
         )
     }
