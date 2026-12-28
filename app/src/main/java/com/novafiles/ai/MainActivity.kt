@@ -360,6 +360,8 @@ private fun NovaFilesMainScaffold(
             queue = MediaQueues.pendingVideos,
             initialIndex = viewer.initialIndex,
             settingsStore = settingsStore,
+            initialSubStyle = prefs.subStyle,
+            isRtl = prefs.isRtl,
             autoResume = prefs.videoAutoResume,
             onClose = { activeViewer = null }
         )

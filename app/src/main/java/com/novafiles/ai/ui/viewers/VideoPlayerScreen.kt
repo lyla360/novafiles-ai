@@ -4,10 +4,13 @@ import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.graphics.Color as AndroidColor
+import android.graphics.Typeface
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.util.Rational
+import android.util.TypedValue
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
@@ -65,6 +68,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,11 +91,18 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import com.novafiles.ai.data.FileItem
+import com.novafiles.ai.data.MediaMetaUtils
 import com.novafiles.ai.data.SettingsStore
+import com.novafiles.ai.data.SubtitleBgStyle
+import com.novafiles.ai.data.SubtitleStylePrefs
 import com.novafiles.ai.ui.theme.NovaCyan
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
@@ -101,6 +112,8 @@ fun VideoPlayerScreen(
     queue: List<FileItem>,
     initialIndex: Int,
     settingsStore: SettingsStore,
+    initialSubStyle: SubtitleStylePrefs,
+    isRtl: Boolean,
     autoResume: Boolean = true,
     onClose: () -> Unit
 ) {
@@ -111,6 +124,7 @@ fun VideoPlayerScreen(
     val context = LocalContext.current
     val activity = context as? Activity
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
     val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val maxVolume = remember { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
 
@@ -129,6 +143,17 @@ fun VideoPlayerScreen(
     var speed by remember { mutableFloatStateOf(1f) }
     var speedMenuOpen by remember { mutableStateOf(false) }
     var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+
+    // Subtitle state (supports same dir + linked ../SRT/ + live styling + timing sync)
+    var subStyle by remember(initialSubStyle) { mutableStateOf(initialSubStyle) }
+    var subSheetOpen by remember { mutableStateOf(false) }
+    var syncOffsetMs by remember(currentItem.path) { mutableLongStateOf(0L) }
+    val availableSubtitles = remember(currentItem.path) {
+        MediaMetaUtils.findSidecarSubtitles(File(currentItem.path))
+    }
+    var activeSubFile by remember(currentItem.path) {
+        mutableStateOf(MediaMetaUtils.findBestSubtitleForPlayback(File(currentItem.path)))
+    }
     var customSubtitleUri by remember(currentItem.path) { mutableStateOf<Uri?>(null) }
 
     var hudBadge by remember { mutableStateOf<Pair<String, Float?>?>(null) }
@@ -141,13 +166,32 @@ fun VideoPlayerScreen(
     val subtitlePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) customSubtitleUri = uri
+        if (uri != null) {
+            customSubtitleUri = uri
+            activeSubFile = null
+        }
     }
 
-    fun loadMedia(resumePos: Long? = null) {
+    suspend fun resolveSubtitleUri(): Uri? = withContext(Dispatchers.IO) {
+        if (!subStyle.enabled) return@withContext null
+        val baseUri = customSubtitleUri ?: activeSubFile?.let { Uri.fromFile(it) } ?: return@withContext null
+        if (syncOffsetMs == 0L) return@withContext baseUri
+        runCatching {
+            val rawText = if (customSubtitleUri != null) {
+                context.contentResolver.openInputStream(customSubtitleUri!!)?.bufferedReader()?.use { it.readText() }
+            } else {
+                activeSubFile?.readText(Charsets.UTF_8)
+            } ?: return@withContext baseUri
+            val shifted = MediaMetaUtils.shiftSrtTimestamps(rawText, syncOffsetMs)
+            val tmpFile = File(context.cacheDir, "shifted_active_sub.srt")
+            tmpFile.writeText(shifted, Charsets.UTF_8)
+            Uri.fromFile(tmpFile)
+        }.getOrDefault(baseUri)
+    }
+
+    suspend fun loadMedia(resumePos: Long? = null) {
         val file = File(currentItem.path)
-        val autoSrt = com.novafiles.ai.data.MediaMetaUtils.findBestSubtitleForPlayback(file)
-        val subUri = customSubtitleUri ?: autoSrt?.let { Uri.fromFile(it) }
+        val subUri = resolveSubtitleUri()
         val builder = MediaItem.Builder().setUri(Uri.fromFile(file))
         if (subUri != null) {
             val sub = MediaItem.SubtitleConfiguration.Builder(subUri)
@@ -165,13 +209,14 @@ fun VideoPlayerScreen(
     }
 
     LaunchedEffect(currentItem.path) { loadMedia() }
-    LaunchedEffect(customSubtitleUri) {
-        if (customSubtitleUri != null) loadMedia(exoPlayer.currentPosition)
+    LaunchedEffect(customSubtitleUri, activeSubFile, syncOffsetMs, subStyle.enabled) {
+        if (exoPlayer.mediaItemCount > 0) {
+            loadMedia(exoPlayer.currentPosition)
+        }
     }
 
-    // Auto-hide controls after 4s while playing
-    LaunchedEffect(controlsVisible, isPlaying, isLocked) {
-        if (controlsVisible && isPlaying && !isLocked && !speedMenuOpen) {
+    LaunchedEffect(controlsVisible, isPlaying, isLocked, subSheetOpen) {
+        if (controlsVisible && isPlaying && !isLocked && !speedMenuOpen && !subSheetOpen) {
             delay(4000)
             controlsVisible = false
         }
@@ -227,7 +272,6 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Force LTR inside video player so seek bar, time & prev/next are never mirrored!
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             modifier = Modifier
@@ -240,13 +284,17 @@ fun VideoPlayerScreen(
                         player = exoPlayer
                         useController = false
                         this.resizeMode = resizeMode
+                        applySubtitleStyle(this, subStyle)
                     }
                 },
-                update = { view -> view.resizeMode = resizeMode },
+                update = { view ->
+                    view.resizeMode = resizeMode
+                    applySubtitleStyle(view, subStyle)
+                },
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Gesture layer (left: brightness + double tap -10s | right: volume + double tap +10s)
+            // Gesture layer (left: brightness / -10s | right: volume / +10s)
             Row(modifier = Modifier.fillMaxSize()) {
                 Box(
                     modifier = Modifier
@@ -308,7 +356,6 @@ fun VideoPlayerScreen(
                 )
             }
 
-            // Center HUD feedback for seek / brightness / volume
             hudBadge?.let { (label, frac) ->
                 Surface(
                     color = Color.Black.copy(alpha = 0.72f),
@@ -333,7 +380,6 @@ fun VideoPlayerScreen(
                 }
             }
 
-            // Locked mode quick unlock button
             if (isLocked && controlsVisible) {
                 IconButton(
                     onClick = { isLocked = false },
@@ -347,7 +393,6 @@ fun VideoPlayerScreen(
                 }
             }
 
-            // Top Chrome
             AnimatedVisibility(
                 visible = controlsVisible && !isLocked,
                 enter = fadeIn(),
@@ -357,9 +402,7 @@ fun VideoPlayerScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.8f), Color.Transparent))
-                        )
+                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.8f), Color.Transparent)))
                         .statusBarsPadding()
                         .padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -376,15 +419,18 @@ fun VideoPlayerScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            "${currentIndex + 1} / ${queue.size}",
+                            "${currentIndex + 1} / ${queue.size}" +
+                                (if (activeSubFile != null || customSubtitleUri != null) " • SRT" else ""),
                             color = Color.White.copy(alpha = 0.78f),
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
-                    IconButton(onClick = {
-                        subtitlePicker.launch(arrayOf("application/x-subrip", "text/*", "*/*"))
-                    }) {
-                        Icon(Icons.Rounded.ClosedCaption, null, tint = if (customSubtitleUri != null) NovaCyan else Color.White)
+                    IconButton(onClick = { subSheetOpen = true }) {
+                        Icon(
+                            Icons.Rounded.ClosedCaption,
+                            null,
+                            tint = if (subStyle.enabled && (activeSubFile != null || customSubtitleUri != null)) NovaCyan else Color.White
+                        )
                     }
                     IconButton(onClick = {
                         resizeMode = when (resizeMode) {
@@ -425,7 +471,6 @@ fun VideoPlayerScreen(
                 }
             }
 
-            // Bottom Chrome
             AnimatedVisibility(
                 visible = controlsVisible && !isLocked,
                 enter = fadeIn(),
@@ -435,9 +480,7 @@ fun VideoPlayerScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f)))
-                        )
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))))
                         .navigationBarsPadding()
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
@@ -466,7 +509,6 @@ fun VideoPlayerScreen(
                         IconButton(onClick = { isLocked = true }) {
                             Icon(Icons.Rounded.LockOpen, null, tint = Color.White)
                         }
-
                         IconButton(
                             onClick = { if (currentIndex > 0) currentIndex-- },
                             enabled = currentIndex > 0
@@ -498,7 +540,6 @@ fun VideoPlayerScreen(
                         ) {
                             Icon(Icons.Rounded.SkipNext, null, tint = if (currentIndex < queue.lastIndex) Color.White else Color.Gray, modifier = Modifier.size(30.dp))
                         }
-
                         Box {
                             Surface(
                                 onClick = { speedMenuOpen = true },
@@ -531,6 +572,64 @@ fun VideoPlayerScreen(
             }
         }
     }
+
+    if (subSheetOpen) {
+        SubtitleSettingsSheet(
+            isRtl = isRtl,
+            style = subStyle,
+            syncOffsetMs = syncOffsetMs,
+            availableSubtitles = availableSubtitles,
+            activeSubtitleFile = activeSubFile,
+            onStyleChange = { updated ->
+                subStyle = updated
+                scope.launch { settingsStore.saveSubtitleStyle(updated) }
+            },
+            onSyncOffsetChange = { syncOffsetMs = it },
+            onSelectSubtitle = { chosen ->
+                customSubtitleUri = null
+                activeSubFile = chosen
+            },
+            onPickExternalSubtitle = {
+                subSheetOpen = false
+                subtitlePicker.launch(arrayOf("application/x-subrip", "text/*", "*/*"))
+            },
+            onDismiss = { subSheetOpen = false }
+        )
+    }
+}
+
+@OptIn(UnstableApi::class)
+private fun applySubtitleStyle(view: PlayerView, style: SubtitleStylePrefs) {
+    val subView = view.subtitleView ?: return
+    subView.setApplyEmbeddedStyles(false)
+    subView.setApplyEmbeddedFontSizes(false)
+    subView.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, style.sizeSp)
+    subView.setBottomPaddingFraction(style.bottomFraction)
+    val fg = style.colorHex.toInt()
+    val typeface = if (style.isBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+    val captionStyle = when (style.bgStyle) {
+        SubtitleBgStyle.OUTLINE -> CaptionStyleCompat(
+            fg, AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT,
+            CaptionStyleCompat.EDGE_TYPE_OUTLINE, AndroidColor.BLACK, typeface
+        )
+        SubtitleBgStyle.SEMI_DARK -> CaptionStyleCompat(
+            fg, AndroidColor.argb(150, 0, 0, 0), AndroidColor.TRANSPARENT,
+            CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, AndroidColor.BLACK, typeface
+        )
+        SubtitleBgStyle.SOLID_BLACK -> CaptionStyleCompat(
+            fg, AndroidColor.BLACK, AndroidColor.TRANSPARENT,
+            CaptionStyleCompat.EDGE_TYPE_NONE, AndroidColor.BLACK, typeface
+        )
+        SubtitleBgStyle.SHADOW -> CaptionStyleCompat(
+            fg, AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT,
+            CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, AndroidColor.BLACK, typeface
+        )
+        SubtitleBgStyle.NONE -> CaptionStyleCompat(
+            fg, AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT,
+            CaptionStyleCompat.EDGE_TYPE_NONE, AndroidColor.TRANSPARENT, typeface
+        )
+    }
+    subView.setStyle(captionStyle)
 }
 
 private fun formatDuration(ms: Long): String {
@@ -538,9 +637,6 @@ private fun formatDuration(ms: Long): String {
     val h = totalSec / 3600
     val m = (totalSec % 3600) / 60
     val s = totalSec % 60
-    return if (h > 0) {
-        String.format(Locale.US, "%d:%02d:%02d", h, m, s)
-    } else {
-        String.format(Locale.US, "%02d:%02d", m, s)
-    }
+    return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+    else String.format(Locale.US, "%02d:%02d", m, s)
 }

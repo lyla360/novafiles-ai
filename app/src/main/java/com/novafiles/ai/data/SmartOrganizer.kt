@@ -51,7 +51,8 @@ data class SmartExecutionResult(
 
 object SmartOrganizer {
 
-    private val organizedSubdirRegex = Regex("^(Images|Videos|Audio|PDF|Documents|Archives|APKs|Other)(\\s*\\(\\d+\\))?$", RegexOption.IGNORE_CASE)
+    private val organizedSubdirRegex = Regex("^(Images|Videos|SRT|Subtitles|Audio|PDF|Documents|Archives|APKs|Other)(\\s*\\(\\d+\\))?$", RegexOption.IGNORE_CASE)
+    private val duplicateArtifactDirRegex = Regex("^(Images|Videos|Audio|PDF|Documents|Archives|APKs|Other)\\s*\\(\\d+\\)$", RegexOption.IGNORE_CASE)
 
     fun folderNameFor(category: FileCategory): String = when (category) {
         FileCategory.IMAGES -> "Images"
@@ -125,6 +126,7 @@ object SmartOrganizer {
     suspend fun buildSmartLibraryPlan(
         rootDirPath: String,
         useAi: Boolean,
+        useLinkedFolders: Boolean,
         prefs: AppPrefs,
         apiKey: String
     ): SmartLibraryPlan = withContext(Dispatchers.IO) {
@@ -212,46 +214,60 @@ object SmartOrganizer {
             }
         }
 
-        // Step 4: Build move/rename actions (flatten Videos/Documents artifacts & keep paired SRTs glued!)
+        // Step 4: Build move/rename actions (Flat vs linked Videos/ + SRT/ layout!)
         val moveActions = mutableListOf<SmartAction.MoveAndRename>()
         for (vf in videos) {
             val parent = vf.parentFile ?: root
             val parentName = parent.name
             val inArtifactDir = organizedSubdirRegex.matches(parentName)
-            val defaultTargetDir = if (inArtifactDir) (parent.parentFile ?: root) else parent
+            val baseSeriesDir = if (inArtifactDir) (parent.parentFile ?: root) else parent
 
             val aiHit = aiRenameMap[vf.absolutePath]
-            val targetDirFile = if (aiHit != null && aiHit.first.isNotBlank() && aiHit.first != ".") {
-                File(root, FileUtils.sanitizeFileName(aiHit.first.trim('/'), defaultTargetDir.name))
-            } else defaultTargetDir
+            val seriesOwnerDir = if (aiHit != null && aiHit.first.isNotBlank() && aiHit.first != ".") {
+                File(root, FileUtils.sanitizeFileName(aiHit.first.trim('/'), baseSeriesDir.name))
+            } else baseSeriesDir
+
+            val pairedSubs = videoToSubs[vf].orEmpty()
+            val targetVideoDir = if (useLinkedFolders && pairedSubs.isNotEmpty()) {
+                File(seriesOwnerDir, "Videos")
+            } else if (useLinkedFolders && parentName.equals("Videos", ignoreCase = true) && !duplicateArtifactDirRegex.matches(parentName)) {
+                parent
+            } else {
+                seriesOwnerDir
+            }
+            val targetSubDir = if (useLinkedFolders && pairedSubs.isNotEmpty()) {
+                File(seriesOwnerDir, "SRT")
+            } else {
+                targetVideoDir
+            }
 
             val desiredName = if (aiHit != null && aiHit.second.isNotBlank()) {
                 FileUtils.ensureExtension(aiHit.second, vf.extension)
             } else vf.name
 
-            val pairedSubs = videoToSubs[vf].orEmpty()
             val desiredBase = File(desiredName).nameWithoutExtension
             val subPairsToMove = mutableListOf<Pair<String, String>>()
             for (sf in pairedSubs) {
                 val (_, suffix) = MediaMetaUtils.splitSubtitleSuffix(sf.name)
                 val targetSubName = "$desiredBase$suffix"
-                val subDest = File(targetDirFile, targetSubName)
+                val subDest = File(targetSubDir, targetSubName)
                 if (subDest.canonicalPath != sf.canonicalPath) {
-                    subPairsToMove.add(sf.absolutePath to targetSubName)
+                    subPairsToMove.add(sf.absolutePath to File(targetSubDir, targetSubName).absolutePath)
                 }
             }
 
-            val videoDest = File(targetDirFile, desiredName)
+            val videoDest = File(targetVideoDir, desiredName)
             if (videoDest.canonicalPath != vf.canonicalPath || subPairsToMove.isNotEmpty()) {
                 val note = buildString {
-                    if (inArtifactDir) append("flatten ")
+                    if (useLinkedFolders && pairedSubs.isNotEmpty()) append("Videos+SRT ")
+                    else if (inArtifactDir) append("flatten ")
                     if (pairedSubs.isNotEmpty()) append("+${pairedSubs.size} SRT")
                     if (aiHit != null) append(" • AI")
                 }.trim()
                 moveActions.add(
                     SmartAction.MoveAndRename(
                         srcPath = vf.absolutePath,
-                        targetDir = targetDirFile.absolutePath,
+                        targetDir = targetVideoDir.absolutePath,
                         newName = desiredName,
                         pairedSubtitles = subPairsToMove,
                         note = note
@@ -327,10 +343,13 @@ object SmartOrganizer {
             val mvRes = fileRepo.moveTo(mv.srcPath, targetDir.absolutePath, mv.newName)
             if (mvRes.isSuccess) {
                 movedCount++
-                for ((subSrcPath, newSubName) in mv.pairedSubtitles) {
+                for ((subSrcPath, subDestFullPath) in mv.pairedSubtitles) {
                     val subFile = File(subSrcPath)
                     if (!subFile.exists()) continue
-                    if (fileRepo.moveTo(subSrcPath, targetDir.absolutePath, newSubName).isSuccess) {
+                    val subDestFile = File(subDestFullPath)
+                    val subDestDir = subDestFile.parentFile ?: targetDir
+                    subDestDir.mkdirs()
+                    if (fileRepo.moveTo(subSrcPath, subDestDir.absolutePath, subDestFile.name).isSuccess) {
                         pairedSrtCount++
                     }
                 }

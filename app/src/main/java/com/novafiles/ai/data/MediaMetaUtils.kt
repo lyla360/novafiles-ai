@@ -43,16 +43,61 @@ object MediaMetaUtils {
         }
     }
 
-    /** Finds all sidecar subtitle files sitting beside a given video file in the same directory. */
+    private val subtitleFolderNames = listOf("SRT", "srt", "Subtitles", "subtitles", "Subs", "subs")
+
+    /**
+     * Finds all sidecar subtitle files linked to a given video:
+     * 1) In the SAME directory as the video.
+     * 2) If the video sits inside a `Videos/` (or `Video/`) subfolder, also searches sibling `../SRT/`, `../Subtitles/`, etc.
+     */
     fun findSidecarSubtitles(videoFile: File): List<File> {
         val parent = videoFile.parentFile ?: return emptyList()
         val base = videoFile.nameWithoutExtension
-        val candidates = parent.listFiles() ?: return emptyList()
-        return candidates.filter { f ->
-            if (!isSubtitleFile(f)) return@filter false
-            val (subBase, _) = splitSubtitleSuffix(f.name)
-            subBase.equals(base, ignoreCase = true)
-        }.sortedBy { it.name.lowercase(Locale.ROOT) }
+        val searchDirs = mutableListOf<File>()
+        searchDirs.add(parent)
+        if (parent.name.equals("Videos", ignoreCase = true) || parent.name.equals("Video", ignoreCase = true)) {
+            val seriesRoot = parent.parentFile
+            if (seriesRoot != null) {
+                for (name in subtitleFolderNames) {
+                    val sib = File(seriesRoot, name)
+                    if (sib.exists() && sib.isDirectory) searchDirs.add(sib)
+                }
+            }
+        }
+        val found = linkedMapOf<String, File>()
+        for (dir in searchDirs) {
+            dir.listFiles()?.forEach { f ->
+                if (isSubtitleFile(f)) {
+                    val (subBase, _) = splitSubtitleSuffix(f.name)
+                    if (subBase.equals(base, ignoreCase = true)) {
+                        found[f.absolutePath] = f
+                    }
+                }
+            }
+        }
+        return found.values.sortedBy { it.name.lowercase(Locale.ROOT) }
+    }
+
+    /**
+     * Shifts every SRT cue timestamp by `offsetMs` (positive = delay subtitle, negative = show earlier).
+     * Pure JVM function so unit tests verify exact formatting & clamping at 00:00:00,000.
+     */
+    fun shiftSrtTimestamps(srtContent: String, offsetMs: Long): String {
+        if (offsetMs == 0L) return srtContent
+        val regex = Regex("""(\d{2}):(\d{2}):(\d{2})([,.])(\d{3})""")
+        return regex.replace(srtContent) { m ->
+            val h = m.groupValues[1].toLong()
+            val min = m.groupValues[2].toLong()
+            val s = m.groupValues[3].toLong()
+            val sep = m.groupValues[4]
+            val ms = m.groupValues[5].toLong()
+            val total = (h * 3_600_000L + min * 60_000L + s * 1_000L + ms + offsetMs).coerceAtLeast(0L)
+            val nh = total / 3_600_000L
+            val nmin = (total % 3_600_000L) / 60_000L
+            val ns = (total % 60_000L) / 1_000L
+            val nms = total % 1_000L
+            String.format(Locale.US, "%02d:%02d:%02d%s%03d", nh, nmin, ns, sep, nms)
+        }
     }
 
     /**

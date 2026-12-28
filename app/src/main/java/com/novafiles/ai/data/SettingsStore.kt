@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -24,6 +25,23 @@ enum class ThemeMode(val labelAr: String, val labelEn: String, val swatchHex: Lo
     FOREST("غابة إيميرالد", "Forest Dark", 0xFF10B981)
 }
 
+enum class SubtitleBgStyle(val labelAr: String, val labelEn: String) {
+    OUTLINE("حد أسود", "Outline"),
+    SEMI_DARK("خلفية شفافة", "Semi-Dark"),
+    SOLID_BLACK("خلفية سوداء", "Solid Black"),
+    SHADOW("ظل ناعم", "Drop Shadow"),
+    NONE("شفاف تماماً", "None")
+}
+
+data class SubtitleStylePrefs(
+    val enabled: Boolean = true,
+    val sizeSp: Float = 20f,
+    val colorHex: Long = 0xFFFFFFFF,
+    val bgStyle: SubtitleBgStyle = SubtitleBgStyle.SEMI_DARK,
+    val bottomFraction: Float = 0.08f,
+    val isBold: Boolean = true
+)
+
 data class AppPrefs(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val language: AppLanguage = AppLanguage.AR,
@@ -34,6 +52,7 @@ data class AppPrefs(
     val videoAutoResume: Boolean = true,
     val pdfNightModeDefault: Boolean = false,
     val textFontSizeSp: Float = 14f,
+    val subStyle: SubtitleStylePrefs = SubtitleStylePrefs(),
     val aiProvider: AiProvider = AiProvider.POLLINATIONS,
     val aiModel: String = AiProvider.POLLINATIONS.defaultModel,
     val aiBaseUrl: String = AiProvider.POLLINATIONS.defaultBaseUrl,
@@ -58,6 +77,12 @@ class SettingsStore(private val context: Context) {
         val VIDEO_RESUME = booleanPreferencesKey("video_auto_resume")
         val PDF_NIGHT = booleanPreferencesKey("pdf_night_default")
         val TEXT_SIZE = floatPreferencesKey("text_font_size")
+        val SUB_ENABLED = booleanPreferencesKey("sub_enabled")
+        val SUB_SIZE = floatPreferencesKey("sub_size_sp")
+        val SUB_COLOR = longPreferencesKey("sub_color_hex")
+        val SUB_BG = stringPreferencesKey("sub_bg_style")
+        val SUB_BOTTOM = floatPreferencesKey("sub_bottom_fraction")
+        val SUB_BOLD = booleanPreferencesKey("sub_bold")
         val AI_PROVIDER = stringPreferencesKey("ai_provider")
         val AI_MODEL = stringPreferencesKey("ai_model")
         val AI_BASE_URL = stringPreferencesKey("ai_base_url")
@@ -84,6 +109,16 @@ class SettingsStore(private val context: Context) {
             videoAutoResume = p[Keys.VIDEO_RESUME] ?: true,
             pdfNightModeDefault = p[Keys.PDF_NIGHT] ?: false,
             textFontSizeSp = (p[Keys.TEXT_SIZE] ?: 14f).coerceIn(10f, 24f),
+            subStyle = SubtitleStylePrefs(
+                enabled = p[Keys.SUB_ENABLED] ?: true,
+                sizeSp = (p[Keys.SUB_SIZE] ?: 20f).coerceIn(12f, 34f),
+                colorHex = p[Keys.SUB_COLOR] ?: 0xFFFFFFFF,
+                bgStyle = runCatching {
+                    SubtitleBgStyle.valueOf(p[Keys.SUB_BG] ?: SubtitleBgStyle.SEMI_DARK.name)
+                }.getOrDefault(SubtitleBgStyle.SEMI_DARK),
+                bottomFraction = (p[Keys.SUB_BOTTOM] ?: 0.08f).coerceIn(0.02f, 0.30f),
+                isBold = p[Keys.SUB_BOLD] ?: true
+            ),
             aiProvider = provider,
             aiModel = p[Keys.AI_MODEL] ?: provider.defaultModel,
             aiBaseUrl = p[Keys.AI_BASE_URL] ?: provider.defaultBaseUrl,
@@ -132,6 +167,17 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setTextFontSize(sizeSp: Float) {
         context.dataStore.edit { it[Keys.TEXT_SIZE] = sizeSp.coerceIn(10f, 24f) }
+    }
+
+    suspend fun saveSubtitleStyle(style: SubtitleStylePrefs) {
+        context.dataStore.edit {
+            it[Keys.SUB_ENABLED] = style.enabled
+            it[Keys.SUB_SIZE] = style.sizeSp.coerceIn(12f, 34f)
+            it[Keys.SUB_COLOR] = style.colorHex
+            it[Keys.SUB_BG] = style.bgStyle.name
+            it[Keys.SUB_BOTTOM] = style.bottomFraction.coerceIn(0.02f, 0.30f)
+            it[Keys.SUB_BOLD] = style.isBold
+        }
     }
 
     suspend fun setAiConfig(provider: AiProvider, model: String, baseUrl: String) {

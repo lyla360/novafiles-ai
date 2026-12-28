@@ -65,6 +65,7 @@ fun SmartOrganizeDialog(
     // 0 = Deep AI Library Organizer (Videos + SRT duration matching + Dedup + Empty folders), 1 = Quick By Type
     var mode by remember { mutableIntStateOf(0) }
     var useAi by remember { mutableStateOf(true) }
+    var useLinkedFolders by remember { mutableStateOf(true) }
     var scanning by remember { mutableStateOf(false) }
     var smartPlan by remember { mutableStateOf<SmartLibraryPlan?>(null) }
     var includeDups by remember { mutableStateOf(true) }
@@ -80,10 +81,10 @@ fun SmartOrganizeDialog(
         }
     }
 
-    LaunchedEffect(mode, useAi) {
+    LaunchedEffect(mode, useAi, useLinkedFolders) {
         if (mode == 0) {
             scanning = true
-            smartPlan = SmartOrganizer.buildSmartLibraryPlan(rootDirPath, useAi, prefs, apiKey)
+            smartPlan = SmartOrganizer.buildSmartLibraryPlan(rootDirPath, useAi, useLinkedFolders, prefs, apiKey)
             scanning = false
         }
     }
@@ -108,6 +109,18 @@ fun SmartOrganizeDialog(
                 }
 
                 if (mode == 0) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            if (s.isRtl) "فصل مرتبط: مجلد Videos/ + مجلد SRT/" else "Linked Videos/ + SRT/ folders",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(checked = useLinkedFolders, onCheckedChange = { useLinkedFolders = it })
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
