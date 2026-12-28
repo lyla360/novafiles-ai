@@ -1,8 +1,6 @@
 package com.novafiles.ai.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,15 +14,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -45,8 +41,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -55,8 +49,6 @@ import com.novafiles.ai.ai.AiClient
 import com.novafiles.ai.ai.AiModelOption
 import com.novafiles.ai.ai.AiProvider
 import com.novafiles.ai.data.AppPrefs
-import com.novafiles.ai.data.ThemeMode
-import com.novafiles.ai.i18n.AppLanguage
 import com.novafiles.ai.i18n.UiStrings
 import com.novafiles.ai.ui.components.GlassCard
 import com.novafiles.ai.ui.theme.NovaEmerald
@@ -70,11 +62,8 @@ fun AiSettingsScreen(
     onSaveApiKey: (AiProvider, String) -> Unit,
     onSaveAiConfig: (AiProvider, String, String) -> Unit,
     onToggleFreeOnly: (Boolean) -> Unit,
-    onSelectTheme: (ThemeMode) -> Unit,
-    onSelectLanguage: (AppLanguage) -> Unit,
-    onToggleHidden: (Boolean) -> Unit,
-    onToggleTrash: (Boolean) -> Unit,
     onOpenAiChat: () -> Unit,
+    onOpenSettings: () -> Unit,
     onMessage: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -95,15 +84,25 @@ fun AiSettingsScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 132.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text(s.aiHubTitle, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text(s.aiHubSubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(s.aiHubTitle, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text(s.aiHubSubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Rounded.Settings, contentDescription = s.settingsTitle)
+                }
+            }
         }
 
-        // Launch AI Assistant
         item {
             Button(
                 onClick = onOpenAiChat,
@@ -118,7 +117,6 @@ fun AiSettingsScreen(
             }
         }
 
-        // AI Provider Card
         item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Text(s.aiProviderTitle, style = MaterialTheme.typography.titleMedium)
@@ -222,7 +220,7 @@ fun AiSettingsScreen(
                         onClick = {
                             onSaveApiKey(selectedProvider, keyInput)
                             onSaveAiConfig(selectedProvider, modelInput, baseUrlInput)
-                            onMessage("AI Saved: ${selectedProvider.displayName}")
+                            onMessage("${s.saved}: ${selectedProvider.displayName}")
                         },
                         modifier = Modifier.weight(1f)
                     ) {
@@ -245,82 +243,28 @@ fun AiSettingsScreen(
             }
         }
 
-        // 7 Themes + 7 Languages Card
+        // Shortcut button to Settings Hub (Language / Themes / Storage / Updates)
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Text(s.appearanceTitle, style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(10.dp))
-
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(ThemeMode.entries) { mode ->
-                        FilterChip(
-                            selected = prefs.themeMode == mode,
-                            onClick = { onSelectTheme(mode) },
-                            leadingIcon = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(mode.swatchHex))
-                                )
-                            },
-                            label = { Text(if (s.isRtl) mode.labelAr else mode.labelEn) }
-                        )
+            GlassCard(modifier = Modifier.fillMaxWidth(), onClick = onOpenSettings) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Settings, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(s.settingsTitle, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "${s.languageLabel}: ${prefs.language.nativeName} • ${if (s.isRtl) prefs.themeMode.labelAr else prefs.themeMode.labelEn}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
-
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Language, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(s.languageLabel, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                }
-                Spacer(Modifier.height(6.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(AppLanguage.entries) { lang ->
-                        FilterChip(
-                            selected = prefs.language == lang,
-                            onClick = { onSelectLanguage(lang) },
-                            label = { Text(lang.nativeName) }
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(8.dp))
-                ToggleRow(s.showHidden, prefs.showHidden, onToggleHidden)
-                ToggleRow(s.useTrash, prefs.useTrash, onToggleTrash)
             }
         }
-
-        // About Card (now fully visible with extra bottom padding!)
-        item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Text("NovaFiles AI v1.1.0", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "• 7 Themes (+ Material You) & 7 Languages (AR/EN/FR/ES/DE/TR)\n" +
-                        "• Smart Folder Organizer + Favorites\n" +
-                        "• Media3 Pro Video Player (Swipe Volume/Brightness, Lock, SRT picker, PiP)\n" +
-                        "• Image Viewer + PDF Reader + Offline ML Kit OCR + Free Hybrid AI\n" +
-                        "• Cleaner Pro: Junk, SHA-256 Duplicates, APKs, WhatsApp/Telegram, Screenshots",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ToggleRow(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

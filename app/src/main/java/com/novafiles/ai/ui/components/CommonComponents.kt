@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import com.novafiles.ai.data.FileCategory
 import com.novafiles.ai.data.FileItem
 import com.novafiles.ai.data.FileUtils
+import com.novafiles.ai.i18n.UiStrings
 import com.novafiles.ai.ui.theme.LocalNovaExtras
 import com.novafiles.ai.ui.theme.NovaAmber
 import com.novafiles.ai.ui.theme.NovaBlue
@@ -187,7 +188,7 @@ fun CategoryIconBox(category: FileCategory, isDirectory: Boolean = false, size: 
 @Composable
 fun RenameDialog(
     item: FileItem,
-    isArabic: Boolean,
+    s: UiStrings,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
     onRequestAiSuggest: (() -> Unit)? = null
@@ -195,7 +196,7 @@ fun RenameDialog(
     var text by remember(item.path) { mutableStateOf(item.name) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isArabic) "إعادة التسمية" else "Rename") },
+        title = { Text(s.rename) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -203,7 +204,7 @@ fun RenameDialog(
                     onValueChange = { text = it },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(if (isArabic) "الاسم الجديد" else "New name") }
+                    label = { Text(s.newName) }
                 )
                 if (onRequestAiSuggest != null) {
                     TextButton(onClick = {
@@ -212,20 +213,16 @@ fun RenameDialog(
                     }) {
                         Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (isArabic) "اقتراح اسم ذكي بالذكاء الاصطناعي" else "AI Smart Rename")
+                        Text(s.aiSmartRenameFull)
                     }
                 }
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(text) }, enabled = text.isNotBlank()) {
-                Text(if (isArabic) "حفظ" else "Save")
-            }
+            Button(onClick = { onConfirm(text) }, enabled = text.isNotBlank()) { Text(s.save) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(if (isArabic) "إلغاء" else "Cancel")
-            }
+            TextButton(onClick = onDismiss) { Text(s.cancel) }
         }
     )
 }
@@ -234,31 +231,20 @@ fun RenameDialog(
 fun ConfirmDeleteDialog(
     count: Int,
     useTrashDefault: Boolean,
-    isArabic: Boolean,
+    s: UiStrings,
     onDismiss: () -> Unit,
     onConfirm: (permanent: Boolean) -> Unit
 ) {
     var permanent by remember { mutableStateOf(!useTrashDefault) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isArabic) "تأكيد الحذف ($count)" else "Delete ($count) item(s)") },
+        title = { Text("${s.delete} ($count)") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    if (isArabic) {
-                        if (permanent) "سيتم حذف الملفات نهائياً ولن يمكن استرجاعها."
-                        else "سيتم نقل الملفات إلى سلة المهملات ويمكن استرجاعها خلال 30 يوماً."
-                    } else {
-                        if (permanent) "Files will be permanently deleted and cannot be recovered."
-                        else "Files will be moved to Trash and recoverable for 30 days."
-                    }
-                )
+                Text(if (permanent) s.deletePermanentDesc else s.deleteTrashDesc)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = permanent, onCheckedChange = { permanent = it })
-                    Text(
-                        if (isArabic) "حذف نهائي بدون سلة المهملات" else "Delete permanently",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                    Text(s.deletePermanent, style = MaterialTheme.typography.bodyMedium)
                 }
             }
         },
@@ -267,13 +253,11 @@ fun ConfirmDeleteDialog(
                 onClick = { onConfirm(permanent) },
                 colors = ButtonDefaults.buttonColors(containerColor = NovaRose)
             ) {
-                Text(if (isArabic) "حذف" else "Delete", color = Color.White)
+                Text(s.delete, color = Color.White)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(if (isArabic) "إلغاء" else "Cancel")
-            }
+            TextButton(onClick = onDismiss) { Text(s.cancel) }
         }
     )
 }
@@ -281,42 +265,38 @@ fun ConfirmDeleteDialog(
 @Composable
 fun FileInfoDialog(
     item: FileItem,
-    isArabic: Boolean,
+    s: UiStrings,
     loadSha256: suspend (String) -> String,
     onDismiss: () -> Unit
 ) {
     var sha by remember(item.path) { mutableStateOf<String?>(if (item.isDirectory) "—" else null) }
     LaunchedEffect(item.path) {
-        if (!item.isDirectory) {
-            sha = loadSha256(item.path).ifBlank { "—" }
-        }
+        if (!item.isDirectory) sha = loadSha256(item.path).ifBlank { "—" }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isArabic) "تفاصيل الملف" else "File Details") },
+        title = { Text(s.details) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                InfoRow(if (isArabic) "الاسم" else "Name", item.name)
-                InfoRow(if (isArabic) "المسار" else "Path", item.path)
+                InfoRow(s.nameLabel, item.name)
+                InfoRow(s.pathLabel, item.path)
                 InfoRow(
-                    if (isArabic) "الحجم" else "Size",
-                    if (item.isDirectory) "${item.childCount} ${if (isArabic) "عنصر" else "items"}" else FileUtils.formatBytes(item.size)
+                    s.sizeLabel,
+                    if (item.isDirectory) "${item.childCount} ${s.itemsCount}" else "\u200E${FileUtils.formatBytes(item.size)}\u200E"
                 )
-                InfoRow(if (isArabic) "النوع" else "Type", item.mimeType)
-                InfoRow(if (isArabic) "آخر تعديل" else "Modified", FileUtils.formatDate(item.lastModified))
+                InfoRow(s.typeLabel, item.mimeType)
+                InfoRow(s.modifiedLabel, "\u200E${FileUtils.formatDate(item.lastModified)}\u200E")
                 Spacer(Modifier.height(4.dp))
                 Text("SHA-256", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Text(
-                    sha ?: (if (isArabic) "جاري الحساب..." else "Calculating..."),
+                    sha ?: s.calculating,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(if (isArabic) "إغلاق" else "Close")
-            }
+            TextButton(onClick = onDismiss) { Text(s.close) }
         }
     )
 }

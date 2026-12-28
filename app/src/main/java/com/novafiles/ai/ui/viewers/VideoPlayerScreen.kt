@@ -101,6 +101,7 @@ fun VideoPlayerScreen(
     queue: List<FileItem>,
     initialIndex: Int,
     settingsStore: SettingsStore,
+    autoResume: Boolean = true,
     onClose: () -> Unit
 ) {
     if (queue.isEmpty()) {
@@ -157,7 +158,7 @@ fun VideoPlayerScreen(
         }
         exoPlayer.setMediaItem(builder.build())
         exoPlayer.prepare()
-        val seekTarget = resumePos ?: settingsStore.getVideoPosition(currentItem.path)
+        val seekTarget = resumePos ?: if (autoResume) settingsStore.getVideoPosition(currentItem.path) else 0L
         if (seekTarget > 3_000L) exoPlayer.seekTo(seekTarget)
         exoPlayer.setPlaybackSpeed(speed)
         exoPlayer.play()

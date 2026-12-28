@@ -3,6 +3,7 @@ package com.novafiles.ai.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -30,6 +31,9 @@ data class AppPrefs(
     val gridMode: Boolean = false,
     val useTrash: Boolean = true,
     val favoritePaths: Set<String> = emptySet(),
+    val videoAutoResume: Boolean = true,
+    val pdfNightModeDefault: Boolean = false,
+    val textFontSizeSp: Float = 14f,
     val aiProvider: AiProvider = AiProvider.POLLINATIONS,
     val aiModel: String = AiProvider.POLLINATIONS.defaultModel,
     val aiBaseUrl: String = AiProvider.POLLINATIONS.defaultBaseUrl,
@@ -51,6 +55,9 @@ class SettingsStore(private val context: Context) {
         val GRID = booleanPreferencesKey("grid_mode")
         val TRASH = booleanPreferencesKey("use_trash")
         val FAVORITES = stringSetPreferencesKey("favorite_paths")
+        val VIDEO_RESUME = booleanPreferencesKey("video_auto_resume")
+        val PDF_NIGHT = booleanPreferencesKey("pdf_night_default")
+        val TEXT_SIZE = floatPreferencesKey("text_font_size")
         val AI_PROVIDER = stringPreferencesKey("ai_provider")
         val AI_MODEL = stringPreferencesKey("ai_model")
         val AI_BASE_URL = stringPreferencesKey("ai_base_url")
@@ -74,6 +81,9 @@ class SettingsStore(private val context: Context) {
             gridMode = p[Keys.GRID] ?: false,
             useTrash = p[Keys.TRASH] ?: true,
             favoritePaths = p[Keys.FAVORITES] ?: emptySet(),
+            videoAutoResume = p[Keys.VIDEO_RESUME] ?: true,
+            pdfNightModeDefault = p[Keys.PDF_NIGHT] ?: false,
+            textFontSizeSp = (p[Keys.TEXT_SIZE] ?: 14f).coerceIn(10f, 24f),
             aiProvider = provider,
             aiModel = p[Keys.AI_MODEL] ?: provider.defaultModel,
             aiBaseUrl = p[Keys.AI_BASE_URL] ?: provider.defaultBaseUrl,
@@ -110,6 +120,18 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setUseTrash(enabled: Boolean) {
         context.dataStore.edit { it[Keys.TRASH] = enabled }
+    }
+
+    suspend fun setVideoAutoResume(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.VIDEO_RESUME] = enabled }
+    }
+
+    suspend fun setPdfNightModeDefault(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.PDF_NIGHT] = enabled }
+    }
+
+    suspend fun setTextFontSize(sizeSp: Float) {
+        context.dataStore.edit { it[Keys.TEXT_SIZE] = sizeSp.coerceIn(10f, 24f) }
     }
 
     suspend fun setAiConfig(provider: AiProvider, model: String, baseUrl: String) {

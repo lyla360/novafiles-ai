@@ -1,7 +1,5 @@
 package com.novafiles.ai.ui.screens
 
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,6 +79,7 @@ fun CleanerScreen(
     onBoost: suspend () -> BoostResult,
     onDeleteItems: (List<FileItem>) -> Unit,
     onOpenItem: (FileItem) -> Unit,
+    onOpenSettings: () -> Unit,
     onMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -131,9 +130,9 @@ fun CleanerScreen(
                     Text(s.cleanerTitle, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                     Text(s.cleanerSubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                IconButton(onClick = {
-                    runCatching { context.startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) }
-                }) { Icon(Icons.Rounded.Settings, null) }
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Rounded.Settings, contentDescription = s.settingsTitle)
+                }
             }
         }
 

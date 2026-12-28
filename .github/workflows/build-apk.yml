@@ -48,8 +48,11 @@ jobs:
           NOVAFILES_KEY_PASSWORD: ${{ secrets.NOVAFILES_KEY_PASSWORD }}
         run: gradle assembleRelease --stacktrace
 
-      - name: Print APK Sizes
-        run: ls -lh app/build/outputs/apk/release/*.apk
+      - name: Print APK Sizes & Verify Release Signature
+        run: |
+          ls -lh app/build/outputs/apk/release/*.apk
+          APK=$(ls app/build/outputs/apk/release/*arm64-v8a*.apk | head -n 1)
+          keytool -printcert -jarfile "$APK" | grep -E "Owner:|SHA256:" || true
 
       - name: Upload ARM64 APK
         uses: actions/upload-artifact@v4

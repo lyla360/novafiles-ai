@@ -38,12 +38,14 @@ import com.novafiles.ai.ai.AiRenameSuggestion
 import com.novafiles.ai.data.AppPrefs
 import com.novafiles.ai.data.FileItem
 import com.novafiles.ai.data.FileUtils
+import com.novafiles.ai.i18n.UiStrings
 import com.novafiles.ai.ui.theme.NovaCyan
 
 @Composable
 fun AiRenameDialog(
     items: List<FileItem>,
     prefs: AppPrefs,
+    s: UiStrings,
     apiKey: String,
     onDismiss: () -> Unit,
     onApply: (List<AiRenameSuggestion>) -> Unit
@@ -57,7 +59,7 @@ fun AiRenameDialog(
     LaunchedEffect(items) {
         loading = true
         errorMsg = null
-        val msgs = AiPrompts.renameBatchMessages(items.take(20), prefs.isArabic)
+        val msgs = AiPrompts.renameBatchMessages(items.take(20), prefs.language)
         val res = client.chat(
             provider = prefs.aiProvider,
             model = prefs.aiModel,
@@ -79,9 +81,7 @@ fun AiRenameDialog(
             }
             suggestions = built
             built.forEach { selected[it.originalPath] = true }
-            if (built.isEmpty()) {
-                errorMsg = if (prefs.isArabic) "الأسماء الحالية منظمة بالفعل أو لم يتمكن النموذج من اقتراح بديل." else "No better names suggested."
-            }
+            if (built.isEmpty()) errorMsg = s.aiNoRenameNeeded
         }.onFailure { err ->
             errorMsg = err.message ?: "AI request failed"
         }
@@ -91,7 +91,7 @@ fun AiRenameDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.AutoAwesome, null, tint = NovaCyan) },
-        title = { Text(if (prefs.isArabic) "إعادة تسمية ذكية AI" else "AI Smart Rename") },
+        title = { Text(s.aiSmartRenameFull) },
         text = {
             when {
                 loading -> Row(
@@ -99,7 +99,7 @@ fun AiRenameDialog(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     CircularProgressIndicator()
-                    Text(if (prefs.isArabic) "جاري تحليل الملفات واقتراح أسماء..." else "Analyzing filenames…")
+                    Text(s.aiAnalyzingNames)
                 }
                 errorMsg != null -> Text(errorMsg!!, color = MaterialTheme.colorScheme.error)
                 else -> LazyColumn(
@@ -130,9 +130,7 @@ fun AiRenameDialog(
                                     fontWeight = FontWeight.SemiBold,
                                     color = NovaCyan
                                 )
-                                if (sug.reason.isNotBlank()) {
-                                    Text(sug.reason, style = MaterialTheme.typography.bodySmall)
-                                }
+                                if (sug.reason.isNotBlank()) Text(sug.reason, style = MaterialTheme.typography.bodySmall)
                                 Spacer(Modifier.height(2.dp))
                             }
                         }
@@ -144,16 +142,12 @@ fun AiRenameDialog(
             if (!loading && suggestions.isNotEmpty()) {
                 val chosen = suggestions.filter { selected[it.originalPath] == true }
                 Button(onClick = { onApply(chosen) }, enabled = chosen.isNotEmpty()) {
-                    Text(if (isArabic(prefs)) "تطبيق (${chosen.size})" else "Apply (${chosen.size})")
+                    Text("${s.save} (${chosen.size})")
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(if (prefs.isArabic) "إغلاق" else "Close")
-            }
+            TextButton(onClick = onDismiss) { Text(s.close) }
         }
     )
 }
-
-private fun isArabic(prefs: AppPrefs): Boolean = prefs.isArabic

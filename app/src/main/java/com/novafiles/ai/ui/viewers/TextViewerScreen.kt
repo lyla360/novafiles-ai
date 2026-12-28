@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novafiles.ai.data.FileItem
+import com.novafiles.ai.i18n.UiStrings
 import com.novafiles.ai.ui.theme.NovaCyan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -55,7 +56,8 @@ import java.io.File
 @Composable
 fun TextViewerScreen(
     item: FileItem,
-    isArabic: Boolean,
+    s: UiStrings,
+    initialFontSizeSp: Float = 14f,
     onClose: () -> Unit,
     onAskAi: (title: String, prompt: String) -> Unit,
     onMessage: (String) -> Unit
@@ -64,7 +66,7 @@ fun TextViewerScreen(
     val clipboard = LocalClipboardManager.current
     var content by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf(false) }
-    var fontSize by remember { mutableFloatStateOf(14f) }
+    var fontSize by remember(initialFontSizeSp) { mutableFloatStateOf(initialFontSizeSp) }
 
     LaunchedEffect(item.path) {
         content = withContext(Dispatchers.IO) {
@@ -108,7 +110,7 @@ fun TextViewerScreen(
                     if (editing) {
                         scope.launch(Dispatchers.IO) {
                             runCatching { File(item.path).writeText(content) }
-                                .onSuccess { onMessage(if (isArabic) "تم الحفظ" else "Saved") }
+                                .onSuccess { onMessage(s.saved) }
                                 .onFailure { onMessage(it.message ?: "Save failed") }
                         }
                         editing = false
@@ -160,20 +162,19 @@ fun TextViewerScreen(
             ) {
                 TextButton(onClick = {
                     clipboard.setText(AnnotatedString(content))
-                    onMessage(if (isArabic) "تم نسخ النص" else "Copied")
+                    onMessage(s.copied)
                 }) {
                     Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (isArabic) "نسخ" else "Copy")
+                    Text(s.copy)
                 }
                 TextButton(onClick = {
-                    val prompt = if (isArabic) "لخّص واشرح محتوى الملف (${item.name}):\n\n${content.take(7000)}"
-                    else "Summarize and explain (${item.name}):\n\n${content.take(7000)}"
+                    val prompt = "Summarize (${item.name}) in ${s.lang.englishName()}:\n\n${content.take(7000)}"
                     onAskAi(item.name, prompt)
                 }) {
                     Icon(Icons.Rounded.AutoAwesome, null, tint = NovaCyan, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (isArabic) "تلخيص AI" else "AI Summary", color = NovaCyan)
+                    Text(s.aiSummary, color = NovaCyan)
                 }
             }
         }

@@ -29,6 +29,14 @@ class V110FeaturesTest {
     }
 
     @Test
+    fun allLanguages_haveDistinctSettingsTitles() {
+        val titles = listOf(AppLanguage.AR, AppLanguage.EN, AppLanguage.FR, AppLanguage.ES, AppLanguage.DE, AppLanguage.TR)
+            .map { AppStrings.forLanguage(it).settingsTitle }
+            .toSet()
+        assertEquals(6, titles.size)
+    }
+
+    @Test
     fun smartOrganizer_groupsLooseFilesAndSkipsFoldersAndHidden() {
         val items = listOf(
             FileItem("/d/sub", "sub", true, 0L, 1L, "", FileCategory.ALL),

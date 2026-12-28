@@ -72,6 +72,7 @@ import com.novafiles.ai.ui.screens.CleanerScreen
 import com.novafiles.ai.ui.screens.FilesScreen
 import com.novafiles.ai.ui.screens.HomeScreen
 import com.novafiles.ai.ui.screens.PermissionScreen
+import com.novafiles.ai.ui.screens.SettingsScreen
 import com.novafiles.ai.ui.theme.NovaFilesTheme
 import com.novafiles.ai.ui.viewers.AudioPlayerSheet
 import com.novafiles.ai.ui.viewers.ImageViewerScreen
@@ -127,9 +128,10 @@ class MainActivity : ComponentActivity() {
             }
 
             NovaFilesTheme(themeMode = prefs.themeMode, isRtl = prefs.isRtl) {
+                val permStrings = remember(prefs.language) { AppStrings.forLanguage(prefs.language) }
                 if (!hasPerm) {
                     PermissionScreen(
-                        isArabic = prefs.isArabic,
+                        s = permStrings,
                         onGrantClick = { requestStoragePermission() }
                     )
                 } else {
@@ -194,6 +196,7 @@ private fun NovaFilesMainScaffold(
     val rootPath = remember { fileRepo.rootDir.absolutePath }
 
     var activeTab by remember { mutableStateOf(AppTab.HOME) }
+    var settingsOpen by remember { mutableStateOf(false) }
     var currentDir by remember { mutableStateOf(rootPath) }
     var activeCategory by remember { mutableStateOf<FileCategory?>(null) }
     var inTrashMode by remember { mutableStateOf(false) }
@@ -308,9 +311,10 @@ private fun NovaFilesMainScaffold(
         if (inTrashMode) trashEntries = trashManager.listTrash()
     }
 
-    BackHandler(enabled = activeViewer != null || (activeTab == AppTab.FILES && (inTrashMode || inFavoritesMode || activeCategory != null || currentDir != rootPath))) {
+    BackHandler(enabled = activeViewer != null || settingsOpen || (activeTab == AppTab.FILES && (inTrashMode || inFavoritesMode || activeCategory != null || currentDir != rootPath))) {
         when {
             activeViewer != null -> activeViewer = null
+            settingsOpen -> settingsOpen = false
             inTrashMode -> inTrashMode = false
             inFavoritesMode -> inFavoritesMode = false
             activeCategory != null -> activeCategory = null
@@ -322,7 +326,7 @@ private fun NovaFilesMainScaffold(
         is ActiveViewer.ImageViewer -> ImageViewerScreen(
             items = MediaQueues.pendingImages,
             initialIndex = viewer.initialIndex,
-            isArabic = prefs.isArabic,
+            s = s,
             onClose = { activeViewer = null },
             onShare = { fileRepo.shareFile(it.path) },
             onDelete = { deleteTargets = listOf(it); activeViewer = null },
@@ -334,11 +338,13 @@ private fun NovaFilesMainScaffold(
             queue = MediaQueues.pendingVideos,
             initialIndex = viewer.initialIndex,
             settingsStore = settingsStore,
+            autoResume = prefs.videoAutoResume,
             onClose = { activeViewer = null }
         )
         is ActiveViewer.PdfViewer -> PdfViewerScreen(
             item = viewer.item,
-            isArabic = prefs.isArabic,
+            s = s,
+            defaultNightMode = prefs.pdfNightModeDefault,
             onClose = { activeViewer = null },
             onShare = { fileRepo.shareFile(it.path) },
             onAskAi = { title, prompt ->
@@ -347,7 +353,8 @@ private fun NovaFilesMainScaffold(
         )
         is ActiveViewer.TextViewer -> TextViewerScreen(
             item = viewer.item,
-            isArabic = prefs.isArabic,
+            s = s,
+            initialFontSizeSp = prefs.textFontSizeSp,
             onClose = { activeViewer = null },
             onAskAi = { title, prompt ->
                 activeViewer = null; aiContextTitle = title; aiInitialPrompt = prompt; aiChatOpen = true
@@ -357,35 +364,37 @@ private fun NovaFilesMainScaffold(
         null -> Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
-                NavigationBar {
-                    NavigationBarItem(
-                        selected = activeTab == AppTab.HOME,
-                        onClick = { activeTab = AppTab.HOME; scope.launch { refreshDashboard() } },
-                        icon = { Icon(Icons.Rounded.Home, null) },
-                        label = { Text(s.navHome) }
-                    )
-                    NavigationBarItem(
-                        selected = activeTab == AppTab.FILES,
-                        onClick = { activeTab = AppTab.FILES; scope.launch { refreshFiles() } },
-                        icon = { Icon(Icons.Rounded.Folder, null) },
-                        label = { Text(s.navFiles) }
-                    )
-                    NavigationBarItem(
-                        selected = activeTab == AppTab.CLEANER,
-                        onClick = {
-                            activeTab = AppTab.CLEANER
-                            storageInfo = cleanerEngine.getStorageInfo()
-                            ramInfo = cleanerEngine.getRamInfo()
-                        },
-                        icon = { Icon(Icons.Rounded.CleaningServices, null) },
-                        label = { Text(s.navBoost) }
-                    )
-                    NavigationBarItem(
-                        selected = activeTab == AppTab.AI,
-                        onClick = { activeTab = AppTab.AI },
-                        icon = { Icon(Icons.Rounded.AutoAwesome, null) },
-                        label = { Text(s.navAi) }
-                    )
+                if (!settingsOpen) {
+                    NavigationBar {
+                        NavigationBarItem(
+                            selected = activeTab == AppTab.HOME,
+                            onClick = { activeTab = AppTab.HOME; scope.launch { refreshDashboard() } },
+                            icon = { Icon(Icons.Rounded.Home, null) },
+                            label = { Text(s.navHome) }
+                        )
+                        NavigationBarItem(
+                            selected = activeTab == AppTab.FILES,
+                            onClick = { activeTab = AppTab.FILES; scope.launch { refreshFiles() } },
+                            icon = { Icon(Icons.Rounded.Folder, null) },
+                            label = { Text(s.navFiles) }
+                        )
+                        NavigationBarItem(
+                            selected = activeTab == AppTab.CLEANER,
+                            onClick = {
+                                activeTab = AppTab.CLEANER
+                                storageInfo = cleanerEngine.getStorageInfo()
+                                ramInfo = cleanerEngine.getRamInfo()
+                            },
+                            icon = { Icon(Icons.Rounded.CleaningServices, null) },
+                            label = { Text(s.navBoost) }
+                        )
+                        NavigationBarItem(
+                            selected = activeTab == AppTab.AI,
+                            onClick = { activeTab = AppTab.AI },
+                            icon = { Icon(Icons.Rounded.AutoAwesome, null) },
+                            label = { Text(s.navAi) }
+                        )
+                    }
                 }
             }
         ) { innerPadding ->
@@ -394,7 +403,46 @@ private fun NovaFilesMainScaffold(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                when (activeTab) {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                if (settingsOpen) {
+                    SettingsScreen(
+                        prefs = prefs,
+                        s = s,
+                        trashCount = trashEntries.size,
+                        onBack = { settingsOpen = false },
+                        onSelectLanguage = { scope.launch { settingsStore.setLanguage(it) } },
+                        onSelectTheme = { scope.launch { settingsStore.setTheme(it) } },
+                        onToggleGridDefault = { scope.launch { settingsStore.setGridMode(it) } },
+                        onToggleHidden = { scope.launch { settingsStore.setShowHidden(it) } },
+                        onToggleTrash = { scope.launch { settingsStore.setUseTrash(it) } },
+                        onEmptyTrash = {
+                            scope.launch {
+                                trashManager.emptyTrash().onSuccess { freed ->
+                                    trashEntries = emptyList()
+                                    refreshDashboard()
+                                    showMessage("${s.emptyTrash}: ${FileUtils.formatBytes(freed)}")
+                                }
+                            }
+                        },
+                        onClearCache = {
+                            var freed = 0L
+                            listOfNotNull(context.cacheDir, context.externalCacheDir).forEach { dir ->
+                                dir.walkBottomUp().forEach { f ->
+                                    if (f != dir && f.isFile) {
+                                        val len = f.length()
+                                        if (f.delete()) freed += len
+                                    }
+                                }
+                            }
+                            freed
+                        },
+                        onToggleVideoResume = { scope.launch { settingsStore.setVideoAutoResume(it) } },
+                        onTogglePdfNight = { scope.launch { settingsStore.setPdfNightModeDefault(it) } },
+                        onChangeTextFontSize = { scope.launch { settingsStore.setTextFontSize(it) } },
+                        onOpenAiHub = { settingsOpen = false; activeTab = AppTab.AI },
+                        onMessage = ::showMessage
+                    )
+                } else when (activeTab) {
                     AppTab.HOME -> HomeScreen(
                         s = s,
                         storage = storageInfo,
@@ -426,6 +474,7 @@ private fun NovaFilesMainScaffold(
                         onOpenCleaner = { activeTab = AppTab.CLEANER },
                         onOpenFile = ::openFileItem,
                         onOpenAiChat = { aiContextTitle = null; aiInitialPrompt = null; aiChatOpen = true },
+                        onOpenSettings = { settingsOpen = true },
                         onMessage = ::showMessage
                     )
 
@@ -569,6 +618,7 @@ private fun NovaFilesMainScaffold(
                             }
                         },
                         onOpenItem = ::openFileItem,
+                        onOpenSettings = { settingsOpen = true },
                         onMessage = ::showMessage
                     )
 
@@ -579,11 +629,8 @@ private fun NovaFilesMainScaffold(
                         onSaveApiKey = { p, k -> keyStore.saveKey(p, k) },
                         onSaveAiConfig = { p, m, u -> scope.launch { settingsStore.setAiConfig(p, m, u) } },
                         onToggleFreeOnly = { scope.launch { settingsStore.setAiFreeOnly(it) } },
-                        onSelectTheme = { scope.launch { settingsStore.setTheme(it) } },
-                        onSelectLanguage = { scope.launch { settingsStore.setLanguage(it) } },
-                        onToggleHidden = { scope.launch { settingsStore.setShowHidden(it) } },
-                        onToggleTrash = { scope.launch { settingsStore.setUseTrash(it) } },
                         onOpenAiChat = { aiContextTitle = null; aiInitialPrompt = null; aiChatOpen = true },
+                        onOpenSettings = { settingsOpen = true },
                         onMessage = ::showMessage
                     )
                 }
@@ -598,6 +645,7 @@ private fun NovaFilesMainScaffold(
     if (aiChatOpen) {
         AiChatSheet(
             prefs = prefs,
+            s = s,
             apiKey = keyStore.getKey(prefs.aiProvider),
             initialPrompt = aiInitialPrompt,
             contextTitle = aiContextTitle,
@@ -625,13 +673,13 @@ private fun NovaFilesMainScaffold(
     renameTarget?.let { target ->
         RenameDialog(
             item = target,
-            isArabic = prefs.isArabic,
+            s = s,
             onDismiss = { renameTarget = null },
             onConfirm = { newName ->
                 renameTarget = null
                 scope.launch {
                     fileRepo.rename(target.path, newName)
-                        .onSuccess { refreshFiles(); refreshDashboard(); showMessage("Renamed") }
+                        .onSuccess { refreshFiles(); refreshDashboard(); showMessage(s.saved) }
                         .onFailure { showMessage(it.message ?: "Rename failed") }
                 }
             },
@@ -643,6 +691,7 @@ private fun NovaFilesMainScaffold(
         AiRenameDialog(
             items = aiRenameTargets,
             prefs = prefs,
+            s = s,
             apiKey = keyStore.getKey(prefs.aiProvider),
             onDismiss = { aiRenameTargets = emptyList() },
             onApply = { chosen: List<AiRenameSuggestion> ->
@@ -654,7 +703,7 @@ private fun NovaFilesMainScaffold(
                     }
                     refreshFiles()
                     refreshDashboard()
-                    showMessage("AI renamed $okCount")
+                    showMessage("${s.aiRename}: $okCount")
                 }
             }
         )
@@ -665,7 +714,7 @@ private fun NovaFilesMainScaffold(
         ConfirmDeleteDialog(
             count = list.size,
             useTrashDefault = prefs.useTrash,
-            isArabic = prefs.isArabic,
+            s = s,
             onDismiss = { deleteTargets = emptyList() },
             onConfirm = { permanent ->
                 deleteTargets = emptyList()
@@ -676,7 +725,7 @@ private fun NovaFilesMainScaffold(
                     }
                     refreshFiles()
                     refreshDashboard()
-                    showMessage("Removed ${list.size}")
+                    showMessage("${s.delete}: ${list.size}")
                 }
             }
         )
@@ -685,7 +734,7 @@ private fun NovaFilesMainScaffold(
     infoTarget?.let { target ->
         FileInfoDialog(
             item = target,
-            isArabic = prefs.isArabic,
+            s = s,
             loadSha256 = { fileRepo.sha256Of(it) },
             onDismiss = { infoTarget = null }
         )

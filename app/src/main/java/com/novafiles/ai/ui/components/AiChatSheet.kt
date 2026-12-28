@@ -54,6 +54,7 @@ import com.novafiles.ai.ai.AiChatMessage
 import com.novafiles.ai.ai.AiClient
 import com.novafiles.ai.ai.AiPrompts
 import com.novafiles.ai.data.AppPrefs
+import com.novafiles.ai.i18n.UiStrings
 import com.novafiles.ai.ui.theme.NovaCyan
 import com.novafiles.ai.ui.theme.NovaIndigo
 import kotlinx.coroutines.launch
@@ -62,6 +63,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun AiChatSheet(
     prefs: AppPrefs,
+    s: UiStrings,
     apiKey: String,
     initialPrompt: String? = null,
     contextTitle: String? = null,
@@ -77,11 +79,7 @@ fun AiChatSheet(
         mutableStateListOf(
             AiChatMessage(
                 role = "assistant",
-                content = if (prefs.isArabic) {
-                    "مرحباً! أنا مساعد NovaFiles AI المجاني (${prefs.aiProvider.displayName}). اسألني عن ملفاتك، لخّص مستنداً، أو اطلب نصائح لتنظيف المساحة."
-                } else {
-                    "Hi! I'm your free NovaFiles AI assistant (${prefs.aiProvider.displayName}). Ask about files, summarize docs, or get cleanup advice."
-                }
+                content = "${s.aiAssistantTitle} (${prefs.aiProvider.displayName}) — ${s.aiInputHint}"
             )
         )
     }
@@ -96,7 +94,7 @@ fun AiChatSheet(
         loading = true
         scope.launch {
             val payload = buildList {
-                add(AiChatMessage("system", AiPrompts.assistantSystemPrompt(prefs.isArabic)))
+                add(AiChatMessage("system", AiPrompts.assistantSystemPrompt(prefs.language)))
                 addAll(messages.takeLast(12))
             }
             val result = client.chat(
@@ -109,13 +107,7 @@ fun AiChatSheet(
             result.onSuccess { reply ->
                 messages.add(AiChatMessage("assistant", reply))
             }.onFailure { err ->
-                messages.add(
-                    AiChatMessage(
-                        "assistant",
-                        (if (prefs.isArabic) "تعذر الاتصال بالذكاء الاصطناعي: " else "AI error: ") +
-                            (err.message ?: "Unknown error")
-                    )
-                )
+                messages.add(AiChatMessage("assistant", s.aiErrorPrefix + (err.message ?: "Error")))
             }
             loading = false
             runCatching { listState.animateScrollToItem(messages.lastIndex) }
@@ -156,10 +148,7 @@ fun AiChatSheet(
                     }
                     Spacer(Modifier.width(10.dp))
                     Column {
-                        Text(
-                            text = if (prefs.isArabic) "المساعد الذكي المجاني" else "Free AI Assistant",
-                            style = MaterialTheme.typography.titleMedium
-                        )
+                        Text(text = s.aiAssistantTitle, style = MaterialTheme.typography.titleMedium)
                         Text(
                             text = contextTitle ?: "${prefs.aiProvider.displayName} • ${prefs.aiModel}",
                             style = MaterialTheme.typography.bodySmall,
@@ -175,10 +164,13 @@ fun AiChatSheet(
 
             Spacer(Modifier.height(8.dp))
 
-            val quickPrompts = if (prefs.isArabic) {
-                listOf("كيف أوفر مساحة التخزين؟", "اقترح هيكلة مجلدات مرتبة", "كيف أنظم صور الهاتف؟")
-            } else {
-                listOf("How to free storage?", "Suggest clean folder layout", "Organize phone photos")
+            val quickPrompts = when (s.lang) {
+                com.novafiles.ai.i18n.AppLanguage.AR -> listOf("كيف أوفر مساحة التخزين؟", "اقترح هيكلة مجلدات مرتبة", "كيف أنظم صور الهاتف؟")
+                com.novafiles.ai.i18n.AppLanguage.FR -> listOf("Comment libérer de l'espace ?", "Organiser mes dossiers", "Trier mes photos")
+                com.novafiles.ai.i18n.AppLanguage.ES -> listOf("¿Cómo liberar espacio?", "Organizar carpetas", "Ordenar fotos")
+                com.novafiles.ai.i18n.AppLanguage.DE -> listOf("Speicher freigeben?", "Ordner strukturieren", "Fotos sortieren")
+                com.novafiles.ai.i18n.AppLanguage.TR -> listOf("Nasıl yer açabilirim?", "Klasör düzeni öner", "Fotoğrafları düzenle")
+                else -> listOf("How to free storage?", "Suggest clean folder layout", "Organize phone photos")
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(quickPrompts) { chip ->
@@ -245,11 +237,7 @@ fun AiChatSheet(
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text(
-                                if (prefs.isArabic) "جاري التفكير..." else "Thinking...",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Text(s.aiThinking, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -265,7 +253,7 @@ fun AiChatSheet(
                     value = input,
                     onValueChange = { input = it },
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text(if (prefs.isArabic) "اكتب رسالتك هنا..." else "Ask anything...") },
+                    placeholder = { Text(s.aiInputHint) },
                     shape = RoundedCornerShape(24.dp),
                     maxLines = 3
                 )

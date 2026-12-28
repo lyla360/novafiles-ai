@@ -28,11 +28,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.novafiles.ai.i18n.UiStrings
 import com.novafiles.ai.ui.theme.NovaCyan
 import com.novafiles.ai.ui.theme.NovaIndigo
 
 @Composable
-fun PermissionScreen(isArabic: Boolean, onGrantClick: () -> Unit) {
+fun PermissionScreen(s: UiStrings, onGrantClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -52,17 +53,13 @@ fun PermissionScreen(isArabic: Boolean, onGrantClick: () -> Unit) {
         }
         Spacer(Modifier.height(24.dp))
         Text(
-            text = if (isArabic) "مرحباً بك في NovaFiles AI" else "Welcome to NovaFiles AI",
+            text = s.permWelcome,
             style = MaterialTheme.typography.headlineLarge,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            text = if (isArabic) {
-                "لإدارة الملفات، حذفها، إعادة تسميتها بالذكاء الاصطناعي، تنظيف الذاكرة، وقراءة الصور والفيديو وPDF، يرجى منح التطبيق إذن الوصول الكامل إلى الملفات."
-            } else {
-                "To manage files, delete/rename with AI, clean storage, and view photos, videos, and PDFs, please grant All Files Access."
-            },
+            text = s.permDesc,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -76,11 +73,7 @@ fun PermissionScreen(isArabic: Boolean, onGrantClick: () -> Unit) {
                 .fillMaxWidth()
                 .height(52.dp)
         ) {
-            Text(
-                text = if (isArabic) "منح إذن الوصول للملفات" else "Grant Storage Access",
-                color = Color(0xFF042F3B),
-                fontWeight = FontWeight.Bold
-            )
+            Text(text = s.permButton, color = Color(0xFF042F3B), fontWeight = FontWeight.Bold)
         }
     }
 }

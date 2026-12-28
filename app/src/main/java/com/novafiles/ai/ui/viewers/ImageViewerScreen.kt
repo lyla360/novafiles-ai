@@ -65,6 +65,7 @@ import coil.compose.AsyncImage
 import com.novafiles.ai.ai.OcrEngine
 import com.novafiles.ai.data.FileItem
 import com.novafiles.ai.data.FileUtils
+import com.novafiles.ai.i18n.UiStrings
 import com.novafiles.ai.ui.theme.NovaCyan
 import kotlinx.coroutines.launch
 
@@ -72,7 +73,7 @@ import kotlinx.coroutines.launch
 fun ImageViewerScreen(
     items: List<FileItem>,
     initialIndex: Int,
-    isArabic: Boolean,
+    s: UiStrings,
     onClose: () -> Unit,
     onShare: (FileItem) -> Unit,
     onDelete: (FileItem) -> Unit,
@@ -214,7 +215,7 @@ fun ImageViewerScreen(
                             if (ocrLoading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = NovaCyan)
                             else Icon(Icons.Rounded.DocumentScanner, null, tint = NovaCyan)
                         },
-                        label = "OCR",
+                        label = s.ocrButton,
                         onClick = {
                             if (ocrLoading) return@ActionPill
                             ocrLoading = true
@@ -222,25 +223,24 @@ fun ImageViewerScreen(
                                 val bmp = BitmapFactory.decodeFile(currentItem.path)
                                 val res = if (bmp != null) OcrEngine.recognizeBitmap(bmp)
                                 else OcrEngine.recognizeUri(context, android.net.Uri.fromFile(currentItem.file))
-                                ocrResult = res.getOrElse { it.message ?: "OCR failed" }
-                                    .ifBlank { if (isArabic) "لم يتم العثور على نص واضح في الصورة." else "No readable text found." }
+                                ocrResult = res.getOrElse { it.message ?: "OCR failed" }.ifBlank { s.ocrEmpty }
                                 ocrLoading = false
                             }
                         }
                     )
                     ActionPill(
                         icon = { Icon(Icons.AutoMirrored.Rounded.RotateRight, null, tint = Color.White) },
-                        label = if (isArabic) "تدوير" else "Rotate",
+                        label = s.rotate,
                         onClick = { rotation = (rotation + 90f) % 360f }
                     )
                     ActionPill(
                         icon = { Icon(Icons.Rounded.Share, null, tint = Color.White) },
-                        label = if (isArabic) "مشاركة" else "Share",
+                        label = s.share,
                         onClick = { onShare(currentItem) }
                     )
                     ActionPill(
                         icon = { Icon(Icons.Rounded.Delete, null, tint = Color(0xFFF43F5E)) },
-                        label = if (isArabic) "حذف" else "Delete",
+                        label = s.delete,
                         onClick = { onDelete(currentItem) }
                     )
                 }
@@ -252,7 +252,7 @@ fun ImageViewerScreen(
         val text = ocrResult!!
         AlertDialog(
             onDismissRequest = { ocrResult = null },
-            title = { Text(if (isArabic) "النص المستخرج (OCR أوفلاين)" else "Extracted Text (OCR)") },
+            title = { Text(s.ocrTitle) },
             text = {
                 Text(
                     text = text,
@@ -262,14 +262,13 @@ fun ImageViewerScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val prompt = if (isArabic) "اشرح وترجم النص التالي المستخرج من صورة:\n\n$text"
-                    else "Explain and summarize this text extracted from an image:\n\n$text"
+                    val prompt = "Explain and translate into ${s.lang.englishName()}:\n\n$text"
                     ocrResult = null
                     onAskAi(currentItem.name, prompt)
                 }) {
                     Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(18.dp), tint = NovaCyan)
                     Spacer(Modifier.width(4.dp))
-                    Text(if (isArabic) "اسأل AI" else "Ask AI")
+                    Text(s.askAi)
                 }
             },
             dismissButton = {
@@ -277,11 +276,9 @@ fun ImageViewerScreen(
                     TextButton(onClick = { clipboard.setText(AnnotatedString(text)) }) {
                         Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (isArabic) "نسخ" else "Copy")
+                        Text(s.copy)
                     }
-                    TextButton(onClick = { ocrResult = null }) {
-                        Text(if (isArabic) "إغلاق" else "Close")
-                    }
+                    TextButton(onClick = { ocrResult = null }) { Text(s.close) }
                 }
             }
         )
@@ -299,21 +296,19 @@ fun ImageViewerScreen(
         }
         AlertDialog(
             onDismissRequest = { showInfo = false },
-            title = { Text(if (isArabic) "معلومات الصورة" else "Image Info") },
+            title = { Text(s.imageInfo) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("${if (isArabic) "الأبعاد" else "Dimensions"}: ${opts.outWidth} × ${opts.outHeight}")
-                    Text("${if (isArabic) "الحجم" else "Size"}: ${FileUtils.formatBytes(currentItem.size)}")
-                    Text("${if (isArabic) "التاريخ" else "Date"}: ${FileUtils.formatDate(currentItem.lastModified)}")
+                    Text("${s.dimensions}: ${opts.outWidth} × ${opts.outHeight}")
+                    Text("${s.sizeLabel}: \u200E${FileUtils.formatBytes(currentItem.size)}\u200E")
+                    Text("${s.modifiedLabel}: \u200E${FileUtils.formatDate(currentItem.lastModified)}\u200E")
                     exif?.getAttribute(ExifInterface.TAG_MAKE)?.let { Text("Camera: $it ${exif.getAttribute(ExifInterface.TAG_MODEL).orEmpty()}") }
                     exif?.getAttribute(ExifInterface.TAG_F_NUMBER)?.let { Text("Aperture: f/$it") }
-                    Text("${if (isArabic) "المسار" else "Path"}: ${currentItem.path}", style = MaterialTheme.typography.bodySmall)
+                    Text("${s.pathLabel}: ${currentItem.path}", style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showInfo = false }) {
-                    Text(if (isArabic) "إغلاق" else "Close")
-                }
+                TextButton(onClick = { showInfo = false }) { Text(s.close) }
             }
         )
     }

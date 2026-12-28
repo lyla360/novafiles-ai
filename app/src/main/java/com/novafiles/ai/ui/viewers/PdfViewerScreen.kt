@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.novafiles.ai.ai.OcrEngine
 import com.novafiles.ai.data.FileItem
+import com.novafiles.ai.i18n.UiStrings
 import com.novafiles.ai.ui.theme.NovaCyan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -82,7 +83,8 @@ import java.io.File
 @Composable
 fun PdfViewerScreen(
     item: FileItem,
-    isArabic: Boolean,
+    s: UiStrings,
+    defaultNightMode: Boolean = false,
     onClose: () -> Unit,
     onShare: (FileItem) -> Unit,
     onAskAi: (title: String, prompt: String) -> Unit
@@ -97,7 +99,7 @@ fun PdfViewerScreen(
     var pageBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var loading by remember { mutableStateOf(true) }
     var errorText by remember { mutableStateOf<String?>(null) }
-    var nightMode by remember { mutableStateOf(false) }
+    var nightMode by remember(defaultNightMode) { mutableStateOf(defaultNightMode) }
 
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -196,7 +198,7 @@ fun PdfViewerScreen(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    if (pageCount > 0) "${if (isArabic) "صفحة" else "Page"} ${pageIndex + 1} / $pageCount" else "PDF",
+                    if (pageCount > 0) "${s.pageWord} ${pageIndex + 1} / $pageCount" else "PDF",
                     color = NovaCyan,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -287,8 +289,7 @@ fun PdfViewerScreen(
                             ocrLoading = true
                             scope.launch {
                                 val res = OcrEngine.recognizeBitmap(bmp)
-                                extractedText = res.getOrElse { it.message ?: "OCR failed" }
-                                    .ifBlank { if (isArabic) "لم يتم اكتشاف نص لاتيني واضح في هذه الصفحة." else "No readable text found on this page." }
+                                extractedText = res.getOrElse { it.message ?: "OCR failed" }.ifBlank { s.ocrEmpty }
                                 ocrLoading = false
                             }
                         }
@@ -296,7 +297,7 @@ fun PdfViewerScreen(
                         if (ocrLoading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = NovaCyan)
                         else Icon(Icons.Rounded.DocumentScanner, null, tint = NovaCyan, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (isArabic) "استخراج النص OCR" else "Extract OCR", color = Color.White)
+                        Text(s.ocrButton, color = Color.White)
                     }
                     TextButton(
                         onClick = {
@@ -307,11 +308,9 @@ fun PdfViewerScreen(
                                 val text = OcrEngine.recognizeBitmap(bmp).getOrDefault("")
                                 ocrLoading = false
                                 val prompt = if (text.isNotBlank()) {
-                                    if (isArabic) "لخّص الصفحة رقم ${pageIndex + 1} من ملف PDF (${item.name}) بالعربية:\n\n$text"
-                                    else "Summarize page ${pageIndex + 1} of PDF (${item.name}):\n\n$text"
+                                    "Summarize page ${pageIndex + 1} of PDF (${item.name}) in ${s.lang.englishName()}:\n\n$text"
                                 } else {
-                                    if (isArabic) "أعطني مساعدة حول قراءة وفهم ملف PDF باسم ${item.name}."
-                                    else "Help me understand and study the PDF file named ${item.name}."
+                                    "Help me understand the PDF (${item.name}) in ${s.lang.englishName()}."
                                 }
                                 onAskAi("${item.name} • p.${pageIndex + 1}", prompt)
                             }
@@ -319,7 +318,7 @@ fun PdfViewerScreen(
                     ) {
                         Icon(Icons.Rounded.AutoAwesome, null, tint = NovaCyan, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (isArabic) "تلخيص ذكي AI" else "AI Summary", color = NovaCyan)
+                        Text(s.aiSummary, color = NovaCyan)
                     }
                 }
             }
@@ -330,29 +329,25 @@ fun PdfViewerScreen(
         val text = extractedText!!
         AlertDialog(
             onDismissRequest = { extractedText = null },
-            title = { Text(if (isArabic) "نص الصفحة ${pageIndex + 1}" else "Page ${pageIndex + 1} Text") },
+            title = { Text("${s.pageWord} ${pageIndex + 1}") },
             text = {
                 Text(text, modifier = Modifier.verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodyMedium)
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val prompt = if (isArabic) "لخّص وترجم هذا النص:\n\n$text" else "Summarize this text:\n\n$text"
+                    val prompt = "Summarize and translate into ${s.lang.englishName()}:\n\n$text"
                     extractedText = null
                     onAskAi(item.name, prompt)
-                }) {
-                    Text(if (isArabic) "تلخيص بالذكاء الاصطناعي" else "Summarize AI")
-                }
+                }) { Text(s.aiSummary) }
             },
             dismissButton = {
                 Row {
                     TextButton(onClick = { clipboard.setText(AnnotatedString(text)) }) {
                         Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (isArabic) "نسخ" else "Copy")
+                        Text(s.copy)
                     }
-                    TextButton(onClick = { extractedText = null }) {
-                        Text(if (isArabic) "إغلاق" else "Close")
-                    }
+                    TextButton(onClick = { extractedText = null }) { Text(s.close) }
                 }
             }
         )

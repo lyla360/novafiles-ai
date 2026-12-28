@@ -23,11 +23,13 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -79,6 +81,7 @@ fun HomeScreen(
     onOpenCleaner: () -> Unit,
     onOpenFile: (FileItem) -> Unit,
     onOpenAiChat: () -> Unit,
+    onOpenSettings: () -> Unit,
     onMessage: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -123,6 +126,9 @@ fun HomeScreen(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Rounded.Settings, contentDescription = s.settingsTitle)
+                }
                 Button(
                     onClick = onOpenAiChat,
                     shape = RoundedCornerShape(14.dp),
